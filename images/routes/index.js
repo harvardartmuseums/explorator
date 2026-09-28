@@ -59,6 +59,35 @@ router.get('/browse/data', async function(req, res, next) {
   res.json(objects);
 });
 
+/* GET the semantic search testing page. */
+router.get('/semantic-search', function(req, res, next) {
+  res.render('semantic-search', {layout: '../../core/views/layout.hbs', title: 'Semantic Search | Image Explorer | Explorator | Harvard Art Museums' });
+});
+
+/* GET the image details page. */
+router.get('/:id', async function(req, res, next) {
+  let HAM_STAGING = new ham(process.env.apikey);
+  HAM_STAGING.baseurl = 'https://staging.api.harvardartmuseums.org';
+
+  let image = await HAM_STAGING.Images.get(req.params.id);
+
+  let annotations = { records: [] };
+  try {
+    annotations = await HAM.Annotations.search({
+      image: req.params.id,
+      size: 100,
+      fields: 'body,imageid,source,model'
+    });
+  } catch (e) {}
+
+  res.render('image-details', {
+    layout: '../../core/views/layout.hbs',
+    title: 'Image Details | Image Explorer | Explorator | Harvard Art Museums',
+    image: image,
+    annotations: annotations.records
+  });
+});
+
 /* GET the image alt text roulette page. */
 router.get('/alt-text/roulette', async function(req, res, next) {
   let criteria = {

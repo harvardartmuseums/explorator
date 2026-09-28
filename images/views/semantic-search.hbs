@@ -1,0 +1,170 @@
+<header class="jumbotron grey lighten-4">
+	<h1>Image Explorer</h1>
+	<p class="lead">Semantic search on the images endpoint (staging API)</p>
+</header>
+
+<div class="container-fluid p-4">
+	<div class="pb-3">
+		<div class="form-row align-items-end">
+			<div class="col-md-6 mb-2">
+				<label for="search-input" class="font-weight-bold">Search</label>
+				<input type="text" id="search-input" class="form-control" placeholder="Describe what you're looking for..." value="">
+			</div>
+<div class="col-auto mb-2">
+				<div class="custom-control custom-checkbox">
+					<input type="checkbox" class="custom-control-input" id="toggle-debug">
+					<label class="custom-control-label" for="toggle-debug">Debug</label>
+				</div>
+			</div>
+			<div class="col-auto mb-2">
+				<button type="button" class="btn btn-primary" id="search-button">Search</button>
+				<button type="button" class="btn btn-outline-secondary" id="clear-button">Clear</button>
+				<span class="ml-2"><span class="badge badge-pill badge-warning p-2">STAGING</span></span>
+			</div>
+		</div>
+	</div>
+
+	<div id="api-url-display" class="mb-3" style="display:none;">
+		<small class="text-muted font-weight-bold">API request</small>
+		<pre class="bg-light border rounded p-2 mb-0" style="font-size: 0.8rem; word-break: break-all; white-space: pre-wrap;"><code id="api-url-text"></code></pre>
+	</div>
+
+	<div id="info-bar" class="d-flex align-items-center mb-3">
+		<span id="info" class="font-weight-bold"></span>
+		<span id="response-time" class="ml-3 text-muted small"></span>
+	</div>
+
+	<div id="paginator"></div>
+
+	<div id="loader" style="display:none;">
+		Searching images <img src="/images/ajax-loader.gif" height="25">
+	</div>
+
+	<div id="results" class="row"></div>
+
+	<div id="raw-response" class="mt-4" style="display:none;">
+		<small class="text-muted font-weight-bold">Raw API response</small>
+		<pre class="bg-light border rounded p-2" style="font-size: 0.75rem; max-height: 500px; overflow: auto;"><code id="raw-response-content"></code></pre>
+	</div>
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>
+
+<script id="image-template" type="text/template">
+	\{{#records}}
+		<div class="col-md-2 col-sm-6 mb-4">
+			<a href="/images/\{{imageid}}" class="card h-100 text-decoration-none text-dark">
+				\{{#if baseimageurl}}
+					<img class="card-img-top" src="\{{baseimageurl}}/full/!250,250/0/default.jpg" alt="\{{alttext}}">
+				\{{else}}
+					<div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height:200px;">
+						<span class="text-muted">No image</span>
+					</div>
+				\{{/if}}
+				<div class="card-body" style="font-size: 0.85rem;">
+					\{{#if description}}<p>\{{description}}</p>\{{/if}}
+					\{{#if alttext}}<p class="text-muted"><strong>Alt text:</strong> \{{alttext}}</p>\{{/if}}
+					<p class="text-muted mb-1"><strong>Image ID:</strong> \{{imageid}}</p>
+					\{{#if _score}}<p class="text-muted mb-0"><strong>Score:</strong> \{{_score}}</p>\{{/if}}
+				</div>
+			</a>
+		</div>
+	\{{/records}}
+</script>
+
+<script>
+	let debugMode = false;
+
+	document.addEventListener("DOMContentLoaded", function() {
+		let imageSource = $('#image-template').html();
+		let imageTemplate = Handlebars.compile(imageSource);
+
+		$("#search-input").on("keypress", function(e) {
+			if (e.which === 13) doSearch();
+		});
+
+		$("#search-button").on("click", doSearch);
+
+		$("#toggle-debug").on("click", function(e) {
+			debugMode = e.target.checked;
+			if (debugMode) {
+				$("#api-url-display").show();
+				$("#raw-response").show();
+			} else {
+				$("#api-url-display").hide();
+				$("#raw-response").hide();
+			}
+		});
+
+		$("#clear-button").on("click", function() {
+			$("#search-input").val('');
+			$("#results").html('');
+			$("#paginator").html('');
+			$("#info").text('');
+			$("#response-time").text('');
+			$("#toggle-debug").prop('checked', false);
+			debugMode = false;
+			$("#api-url-display").hide();
+			$("#raw-response").hide();
+		});
+
+		function doSearch() {
+			let query = $("#search-input").val().trim();
+			if (!query) return;
+
+			let params = new URLSearchParams({
+				semantic: query,
+				{{!-- keyword: query, --}}
+				{{!-- match: 'any', --}}
+				env: 'staging'
+			});
+
+			let url = '/data/images?' + params.toString();
+
+			$("#api-url-text").text(decodeURIComponent(url));
+			if (debugMode) $("#api-url-display").show();
+
+			$("#paginator").pagination({
+				dataSource: url,
+				locator: "records",
+				pageSize: 100,
+				ajax: {
+					beforeSend: function() {
+						$("#loader").show();
+						$('#results').html('');
+					}
+				},
+				alias: {
+					pageNumber: "page",
+					pageSize: "size"
+				},
+				totalNumberLocator: function(response) {
+					if (response.info) {
+						if (response.info.responsetime) {
+							$("#response-time").text(response.info.responsetime);
+						}
+						$("#raw-response-content").text(JSON.stringify(response, null, 2));
+						if (debugMode) $("#raw-response").show();
+					}
+					return response.info.totalrecords;
+				},
+				callback: function(data, pagination) {
+					$("#info").text(pagination.totalNumber + ' images');
+
+					if (data.length) {
+						let html = imageTemplate({records: data});
+						$('#results').html(html);
+					} else {
+						$('#results').html('<p class="text-muted">No results found</p>');
+					}
+
+					$("#loader").hide();
+				}
+			});
+		}
+	});
+</script>

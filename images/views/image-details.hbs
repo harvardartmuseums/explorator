@@ -1,0 +1,98 @@
+<header class="jumbotron grey lighten-4">
+	<h1>Image Explorer</h1>
+	<p class="lead">Image details</p>
+</header>
+
+<div class="container-fluid p-4">
+	<div class="row">
+		<div class="col-md-6 mb-4">
+			{{#if image.baseimageurl}}
+				<img src="{{image.baseimageurl}}/full/!800,800/0/default.jpg" alt="{{image.alttext}}" class="img-fluid">
+			{{else}}
+				<div class="bg-light d-flex align-items-center justify-content-center" style="height:400px;">
+					<span class="text-muted">No image available</span>
+				</div>
+			{{/if}}
+		</div>
+
+		<div class="col-md-6 mb-4">
+			<dl class="row">
+				<dt class="col-sm-4">Image ID</dt>
+				<dd class="col-sm-8">{{image.imageid}}</dd>
+
+				{{#if image.width}}
+				<dt class="col-sm-4">Dimensions</dt>
+				<dd class="col-sm-8">{{image.width}} x {{image.height}}</dd>
+				{{/if}}
+
+				{{#if image.format}}
+				<dt class="col-sm-4">Format</dt>
+				<dd class="col-sm-8">{{image.format}}</dd>
+				{{/if}}
+
+				{{#if image.copyright}}
+				<dt class="col-sm-4">Copyright</dt>
+				<dd class="col-sm-8">{{image.copyright}}</dd>
+				{{/if}}
+
+				{{#if image.imagepermissionlevel}}
+				<dt class="col-sm-4">Permission Level</dt>
+				<dd class="col-sm-8">{{image.imagepermissionlevel}}</dd>
+				{{/if}}
+
+				{{#if image.date}}
+				<dt class="col-sm-4">Date</dt>
+				<dd class="col-sm-8">{{image.date}}</dd>
+				{{/if}}
+
+				{{#if image.technique}}
+				<dt class="col-sm-4">Technique</dt>
+				<dd class="col-sm-8">{{image.technique}}</dd>
+				{{/if}}
+
+				{{#if image.descriptions}}
+				<dt class="col-sm-4">Descriptions</dt>
+				<dd class="col-sm-8">
+					{{#each image.descriptions}}
+					{{author}}<br>
+					{{text}}
+					{{/each}}
+				</dd>
+				{{/if}}
+			</dl>
+
+			{{#if image.alttext}}
+			<h4>Alt Text</h4>
+			<p>{{image.alttext}}</p>
+			{{/if}}
+
+			{{#if image.description}}
+			<h4>Description</h4>
+			<p>{{image.description}}</p>
+			{{/if}}
+		</div>
+	</div>
+
+	{{#if annotations}}
+	<hr>
+	<h3>Annotations</h3>
+	<div class="row">
+		{{#each annotations}}
+		<div class="col-md-6 mb-3">
+			<div class="card">
+				<div class="card-body">
+					<h5 class="card-title">{{source}}{{#if model}} <small class="text-muted">({{model}})</small>{{/if}}</h5>
+					<p class="card-text" style="white-space: pre-line;">{{body}}</p>
+				</div>
+			</div>
+		</div>
+		{{/each}}
+	</div>
+	{{/if}}
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>
