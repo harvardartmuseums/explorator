@@ -56,6 +56,10 @@
 					<label class="custom-control-label" for="toggle-match-any">Match any</label>
 				</div>
 				<div class="custom-control custom-checkbox">
+					<input type="checkbox" class="custom-control-input" id="toggle-xray">
+					<label class="custom-control-label" for="toggle-xray">X-Ray</label>
+				</div>
+				<div class="custom-control custom-checkbox">
 					<input type="checkbox" class="custom-control-input" id="toggle-staging">
 					<label class="custom-control-label" for="toggle-staging">Staging API</label>
 				</div>
@@ -81,6 +85,18 @@
 	<div id="info-bar" class="d-flex align-items-center mb-3">
 		<span id="info" class="font-weight-bold"></span>
 		<span id="response-time" class="ml-3 text-muted small"></span>
+	</div>
+
+	<div id="xray-panel" class="mb-4" style="display:none;">
+		<div id="xray-loader" style="display:none;">
+			Analyzing search distribution <img src="/images/ajax-loader.gif" height="25">
+		</div>
+		<h5>Search narrowing by department</h5>
+		<p class="text-muted small">How adding each word filters objects across departments</p>
+		<div id="xray-narrowing"></div>
+		<h5 class="mt-4">Result composition</h5>
+		<p class="text-muted small">How the final search results distribute across departments and classifications</p>
+		<div id="xray-composition"></div>
 	</div>
 
 	<div id="paginator"></div>
@@ -165,6 +181,7 @@
 	let debugMode = false;
 	let highlightMode = false;
 	let matchAnyMode = false;
+	let xrayMode = false;
 	let stagingMode = false;
 
 	document.addEventListener("DOMContentLoaded", function() {
@@ -198,6 +215,12 @@
 			fillObjects();
 		});
 
+		$("#toggle-xray").on("click", function(e) {
+			xrayMode = e.target.checked;
+			if (!xrayMode) $("#xray-panel").hide();
+			fillObjects();
+		});
+
 		$("#toggle-staging").on("click", function(e) {
 			stagingMode = e.target.checked;
 			fillObjects();
@@ -216,13 +239,16 @@
 			$("#toggle-debug").prop('checked', false);
 			$("#toggle-highlight").prop('checked', false);
 			$("#toggle-match-any").prop('checked', false);
+			$("#toggle-xray").prop('checked', false);
 			$("#toggle-staging").prop('checked', false);
 			onviewFilter = '';
 			debugMode = false;
 			highlightMode = false;
 			matchAnyMode = false;
+			xrayMode = false;
 			stagingMode = false;
 			$("#debug-panel").hide();
+			$("#xray-panel").hide();
 			$("#api-url-display").hide();
 			$("#response-time").text('');
 			fillObjects();
@@ -275,6 +301,12 @@
 		}
 
 		var url = urlBase + "?" + $.param(urlParameters);
+
+		if (xrayMode && keyword.trim()) {
+			fillXray(keyword, stagingMode);
+		} else {
+			$("#xray-panel").hide();
+		}
 
 		if (stagingMode) {
 			$("#env-badge").show();
@@ -357,4 +389,326 @@
 			}
 		})
 	}
+
+	async function fillXray(keyword, useStaging) {
+		var terms = keyword.trim().split(/\s+/).filter(function(t) { return t.length > 0; });
+
+		// Build cumulative queries: "van", "van gogh", "van gogh shoes"
+		var queries = [{ label: 'Entire collection', keyword: '' }];
+		for (var i = 0; i < terms.length; i++) {
+			var cumulative = terms.slice(0, i + 1).join(' ');
+			queries.push({ label: cumulative, keyword: cumulative });
+		}
+
+		var deptAggs = {
+			by_department: { terms: { field: "department", size: 10 } }
+		};
+
+		var compAggs = {
+			by_department: {
+				terms: { field: "department", size: 5 },
+				aggs: {
+					by_classification: { terms: { field: "classification.exact", size: 5 } }
+				}
+			}
+		};
+
+		$("#xray-panel").show();
+		$("#xray-loader").show();
+		$("#xray-narrowing").html('');
+		$("#xray-composition").html('');
+
+		// Fetch narrowing data (each cumulative query with department aggs)
+		var narrowingResponses = await Promise.all(queries.map(function(q) {
+			var params = new URLSearchParams({
+				q: 'accesslevel:1',
+				size: 0,
+				aggregation: JSON.stringify(deptAggs)
+			});
+			if (q.keyword) params.set('keyword', q.keyword);
+			if (useStaging) params.set('env', 'staging');
+			return fetch('/data/objects?' + params.toString()).then(function(r) { return r.json(); });
+		}));
+
+		// Fetch composition data (final query with nested aggs)
+		var compParams = new URLSearchParams({
+			q: 'accesslevel:1',
+			size: 0,
+			aggregation: JSON.stringify(compAggs)
+		});
+		if (keyword.trim()) compParams.set('keyword', keyword.trim());
+		if (useStaging) compParams.set('env', 'staging');
+		var compResponse = await fetch('/data/objects?' + compParams.toString()).then(function(r) { return r.json(); });
+
+		$("#xray-loader").hide();
+
+		var stages = queries.map(function(q, i) {
+			return {
+				label: q.label,
+				count: narrowingResponses[i].info.totalrecords,
+				departments: narrowingResponses[i].aggregations.by_department.buckets
+			};
+		});
+
+		renderNarrowingSankey(stages);
+		renderCompositionSankey(compResponse, keyword.trim());
+	}
+
+	function renderNarrowingSankey(stages) {
+		var container = document.getElementById('xray-narrowing');
+		container.innerHTML = '';
+
+		if (stages.length < 2) return;
+
+		// Only track departments that appear in the final result set
+		var finalDepts = {};
+		stages[stages.length - 1].departments.forEach(function(d) {
+			finalDepts[d.key] = true;
+		});
+
+		if (Object.keys(finalDepts).length === 0) {
+			container.innerHTML = '<p class="text-muted">No results to trace</p>';
+			return;
+		}
+
+		var nodes = [];
+		var links = [];
+		var nodeMap = {};
+
+		// Create nodes only for tracked departments at each stage
+		stages.forEach(function(stage, si) {
+			stage.departments.forEach(function(dept) {
+				if (!finalDepts[dept.key]) return;
+				var id = si + ':' + dept.key;
+				nodeMap[id] = nodes.length;
+				nodes.push({ id: id, name: dept.key, stage: si, stageLabel: stage.label, count: dept.doc_count });
+			});
+		});
+
+		// Create links between adjacent stages for tracked departments
+		for (var si = 0; si < stages.length - 1; si++) {
+			var nextDeptMap = {};
+			stages[si + 1].departments.forEach(function(d) {
+				if (finalDepts[d.key]) nextDeptMap[d.key] = d.doc_count;
+			});
+
+			Object.keys(finalDepts).forEach(function(deptName) {
+				var srcId = si + ':' + deptName;
+				var tgtId = (si + 1) + ':' + deptName;
+				if (nodeMap[srcId] !== undefined && nodeMap[tgtId] !== undefined && nextDeptMap[deptName] > 0) {
+					links.push({ source: nodeMap[srcId], target: nodeMap[tgtId], value: nextDeptMap[deptName] });
+				}
+			});
+		}
+
+		links = links.filter(function(l) { return l.value > 0; });
+
+		if (links.length === 0) {
+			container.innerHTML = '<p class="text-muted">Not enough data to show narrowing</p>';
+			return;
+		}
+
+		var colors = d3.scaleOrdinal(d3.schemeTableau10);
+		var width = Math.min(900, container.clientWidth || 900);
+		var deptCount = Object.keys(finalDepts).length;
+		var height = Math.max(300, deptCount * stages.length * 28 + 40);
+
+		var svg = d3.select(container).append('svg')
+			.attr('width', width)
+			.attr('height', height);
+
+		var sankey = d3.sankey()
+			.nodeAlign(d3.sankeyLeft)
+			.nodeWidth(20)
+			.nodePadding(14)
+			.nodeSort(null)
+			.extent([[200, 30], [width - 200, height - 10]]);
+
+		var graph = sankey({
+			nodes: nodes.map(function(d) { return Object.assign({}, d); }),
+			links: links.map(function(d) { return Object.assign({}, d); })
+		});
+
+		svg.append('g')
+			.attr('fill', 'none')
+			.selectAll('path')
+			.data(graph.links)
+			.join('path')
+			.attr('d', d3.sankeyLinkHorizontal())
+			.attr('stroke', function(d) { return colors(d.source.name); })
+			.attr('stroke-opacity', 0.4)
+			.attr('stroke-width', function(d) { return Math.max(2, d.width); })
+			.append('title')
+			.text(function(d) { return d.source.name + ' → ' + d.target.stageLabel + ': ' + d.value.toLocaleString(); });
+
+		svg.append('g')
+			.selectAll('rect')
+			.data(graph.nodes)
+			.join('rect')
+			.attr('x', function(d) { return d.x0; })
+			.attr('y', function(d) { return d.y0; })
+			.attr('width', function(d) { return d.x1 - d.x0; })
+			.attr('height', function(d) { return Math.max(2, d.y1 - d.y0); })
+			.attr('fill', function(d) { return colors(d.name); })
+			.append('title')
+			.text(function(d) { return d.stageLabel + ' — ' + d.name + ': ' + d.count.toLocaleString(); });
+
+		svg.append('g')
+			.style('font-size', '11px')
+			.selectAll('text')
+			.data(graph.nodes)
+			.join('text')
+			.attr('x', function(d) { return d.x0 < width / 2 ? d.x1 + 6 : d.x0 - 6; })
+			.attr('y', function(d) { return (d.y0 + d.y1) / 2; })
+			.attr('dy', '0.35em')
+			.attr('text-anchor', function(d) { return d.x0 < width / 2 ? 'start' : 'end'; })
+			.text(function(d) { return d.name + ' (' + d.count.toLocaleString() + ')'; });
+
+		// Stage labels at top
+		var stageXPositions = {};
+		graph.nodes.forEach(function(n) {
+			if (!stageXPositions[n.stage]) {
+				stageXPositions[n.stage] = { x0: n.x0, x1: n.x1, label: n.stageLabel };
+			}
+		});
+		Object.values(stageXPositions).forEach(function(s) {
+			svg.append('text')
+				.attr('x', (s.x0 + s.x1) / 2)
+				.attr('y', 14)
+				.attr('text-anchor', 'middle')
+				.attr('font-size', '12px')
+				.attr('font-weight', 'bold')
+				.attr('fill', '#333')
+				.text(s.label);
+		});
+	}
+
+	function renderCompositionSankey(response, keyword) {
+		var container = document.getElementById('xray-composition');
+		container.innerHTML = '';
+
+		var deptBuckets = response.aggregations.by_department.buckets;
+		if (deptBuckets.length === 0) {
+			container.innerHTML = '<p class="text-muted">No results to visualize</p>';
+			return;
+		}
+
+		var nodes = [];
+		var links = [];
+		var nodeMap = {};
+
+		// Department nodes (left column)
+		deptBuckets.forEach(function(dept) {
+			var id = 'dept:' + dept.key;
+			nodeMap[id] = nodes.length;
+			nodes.push({ id: id, name: dept.key, column: 0 });
+		});
+
+		// Classification nodes (right column) and links
+		deptBuckets.forEach(function(dept) {
+			if (dept.by_classification && dept.by_classification.buckets) {
+				dept.by_classification.buckets.forEach(function(cls) {
+					var clsId = 'cls:' + cls.key;
+					if (nodeMap[clsId] === undefined) {
+						nodeMap[clsId] = nodes.length;
+						nodes.push({ id: clsId, name: cls.key, column: 1 });
+					}
+					links.push({
+						source: nodeMap['dept:' + dept.key],
+						target: nodeMap[clsId],
+						value: cls.doc_count
+					});
+				});
+			}
+		});
+
+		links = links.filter(function(l) { return l.value > 0; });
+
+		if (links.length === 0) {
+			container.innerHTML = '<p class="text-muted">No cross-tabulation data</p>';
+			return;
+		}
+
+		var width = Math.min(900, container.clientWidth || 900);
+		var height = Math.max(400, nodes.length * 18);
+
+		var svg = d3.select(container).append('svg')
+			.attr('width', width)
+			.attr('height', height);
+
+		var sankey = d3.sankey()
+			.nodeAlign(d3.sankeyLeft)
+			.nodeWidth(20)
+			.nodePadding(12)
+			.nodeSort(null)
+			.extent([[200, 30], [width - 200, height - 10]]);
+
+		var graph = sankey({
+			nodes: nodes.map(function(d) { return Object.assign({}, d); }),
+			links: links.map(function(d) { return Object.assign({}, d); })
+		});
+
+		var colors = d3.scaleOrdinal(d3.schemeTableau10);
+
+		// Draw links
+		svg.append('g')
+			.attr('fill', 'none')
+			.selectAll('path')
+			.data(graph.links)
+			.join('path')
+			.attr('d', d3.sankeyLinkHorizontal())
+			.attr('stroke', function(d) { return colors(d.source.name); })
+			.attr('stroke-opacity', 0.35)
+			.attr('stroke-width', function(d) { return Math.max(1, d.width); })
+			.append('title')
+			.text(function(d) { return d.source.name + ' → ' + d.target.name + ': ' + d.value.toLocaleString(); });
+
+		// Draw nodes
+		svg.append('g')
+			.selectAll('rect')
+			.data(graph.nodes)
+			.join('rect')
+			.attr('x', function(d) { return d.x0; })
+			.attr('y', function(d) { return d.y0; })
+			.attr('width', function(d) { return d.x1 - d.x0; })
+			.attr('height', function(d) { return Math.max(1, d.y1 - d.y0); })
+			.attr('fill', function(d) { return colors(d.name); })
+			.append('title')
+			.text(function(d) { return d.name + ': ' + d.value.toLocaleString(); });
+
+		// Node labels
+		svg.append('g')
+			.style('font-size', '11px')
+			.selectAll('text')
+			.data(graph.nodes)
+			.join('text')
+			.attr('x', function(d) { return d.x0 < width / 2 ? d.x1 + 6 : d.x0 - 6; })
+			.attr('y', function(d) { return (d.y0 + d.y1) / 2; })
+			.attr('dy', '0.35em')
+			.attr('text-anchor', function(d) { return d.x0 < width / 2 ? 'start' : 'end'; })
+			.text(function(d) { return d.name; });
+
+		// Column labels
+		svg.append('text')
+			.attr('x', graph.nodes.find(function(n) { return n.column === 0; }).x0)
+			.attr('y', 16)
+			.attr('font-size', '12px')
+			.attr('font-weight', 'bold')
+			.attr('fill', '#333')
+			.text('Department');
+
+		var rightNodes = graph.nodes.filter(function(n) { return n.column === 1; });
+		if (rightNodes.length) {
+			svg.append('text')
+				.attr('x', rightNodes[0].x1)
+				.attr('y', 16)
+				.attr('text-anchor', 'end')
+				.attr('font-size', '12px')
+				.attr('font-weight', 'bold')
+				.attr('fill', '#333')
+				.text('Classification');
+		}
+	}
 </script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12/dist/d3-sankey.min.js"></script>
