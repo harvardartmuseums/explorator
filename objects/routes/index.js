@@ -5,6 +5,75 @@ const _ = require('lodash');
 
 let HAM = new ham(process.env.apikey);
 
+const STAGING_BASE_URL = 'https://staging.api.harvardartmuseums.org';
+
+/* Labels for the groups the staging /object/:id/similar endpoint can return.
+   It currently answers with "visual" alone, but it is shaped like the image
+   version of the endpoint, so read whatever groups come back rather than
+   assuming a fixed set. */
+const SIMILARITY_LABELS = {
+  visual: {label: 'Visual', description: 'Objects that look similar'},
+  semantic: {label: 'Semantic', description: 'Objects that depict something similar'},
+  color: {label: 'Color', description: 'Objects with a similar palette'}
+};
+
+const SIMILARITY_ORDER = Object.keys(SIMILARITY_LABELS);
+
+function formatSimilarObject(record) {
+  // People is absent on roughly half the records, and when present it also
+  // carries previous and alternative attributions we do not want to show.
+  let artist = _(record.people || [])
+    .filter(p => p.role === 'Artist')
+    .sortBy('displayorder')
+    .first();
+
+  return {
+    ...record,
+    artist: artist ? artist.displayname : null,
+    score: _.round(record._score, 3)
+  };
+}
+
+/* Summaries are an AI synthesis of the whole object record. They only exist on
+   staging, so they need their own request alongside the production record. */
+async function getSummaries(id) {
+  let url = `${STAGING_BASE_URL}/object/${encodeURIComponent(id)}?apikey=${process.env.apikey}`;
+
+  let response = await fetch(url);
+  if (!response.ok) return [];
+
+  let object = await response.json();
+  if (!object || object.error) return [];
+
+  return object.summaries || [];
+}
+
+async function getSimilarObjects(id) {
+  let url = `${STAGING_BASE_URL}/object/${encodeURIComponent(id)}/similar?apikey=${process.env.apikey}&size=30`;
+
+  let response = await fetch(url);
+  if (!response.ok) return [];
+
+  // The endpoint answers 200 with {error: "Not found"} for an unknown object.
+  let results = await response.json();
+  if (!results || results.error) return [];
+
+  let rank = key => {
+    let i = SIMILARITY_ORDER.indexOf(key);
+    return i < 0 ? SIMILARITY_ORDER.length : i;
+  };
+
+  return Object.keys(results)
+    .filter(key => Array.isArray(results[key]) && results[key].length > 0)
+    .sort((a, b) => rank(a) - rank(b))
+    .map(key => ({
+      key: key,
+      label: (SIMILARITY_LABELS[key] || {}).label || _.startCase(key),
+      description: (SIMILARITY_LABELS[key] || {}).description || '',
+      records: results[key].map(formatSimilarObject)
+    }));
+}
+
 /**
  * Processes color data on a record, adding scaled/rounded percents,
  * RGB components, and a CSS linear-gradient string as `record.gradient`.
@@ -254,11 +323,22 @@ router.get('/ancient', async function(req, res, next) {
 })
 
 router.get('/:id', async function(req, res, next) {
-  let object = await HAM.Objects.get(req.params.id);
+  let [object, similar, summaries] = await Promise.all([
+    HAM.Objects.get(req.params.id),
+    getSimilarObjects(req.params.id).catch(e => []),
+    getSummaries(req.params.id).catch(e => [])
+  ]);
 
   processColors(object);
-  
-  res.render('object-details', {layout: '../../core/views/layout.hbs', title: 'Object Explorer | Explorator | Harvard Art Museums', object: object });
+
+  res.render('object-details', {
+    layout: '../../core/views/layout.hbs',
+    title: 'Object Explorer | Explorator | Harvard Art Museums',
+    object: object,
+    similar: similar,
+    multipleSimilarityGroups: similar.length > 1,
+    summaries: summaries
+  });
 });
 
 router.get('/:id/timeline', async function(req, res, next) {

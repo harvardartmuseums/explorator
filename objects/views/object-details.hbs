@@ -1,3 +1,35 @@
+<style>
+    /* Fixed-width cards rather than grid columns: the 12-column grid jumps
+       straight from six per row to twelve, which is too big a step. */
+    .similar-card {
+        width: 130px;
+    }
+
+    .similar-thumb {
+        height: 130px;
+    }
+
+    .similar-thumb img {
+        max-width: 100%;
+        max-height: 100%;
+    }
+
+    /* Keep the cards on a shared baseline when titles differ wildly in
+       length. (.prose clamping lives in the shared stylesheet.) */
+    .similar-title {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .similar-artist {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+</style>
+
 <header class="jumbotron grey lighten-4">
     <h1>Object Explorer</h1>
     <p class="lead"></p>
@@ -92,6 +124,18 @@
     <h3>Label Text</h3>
     <div class="pb-3">{{{object.labeltext}}}</div>
     {{/if}}
+
+    {{#if summaries}}
+    <h3>Summary <span class="badge badge-pill badge-warning p-2 align-middle" style="font-size: 0.5em;">STAGING</span></h3>
+    <div class="pb-3">
+        {{#each summaries}}
+        <div class="mb-3">
+            <p class="text-muted small mb-1">{{author}}{{#if method}} &middot; {{method}}{{/if}}</p>
+            <div class="prose clamp">{{text}}</div>
+        </div>
+        {{/each}}
+    </div>
+    {{/if}}
     
     <hr>
 
@@ -115,9 +159,9 @@
     <h3>Images</h3>
     <div class="row pb-4">
     {{#object.images}}
-        <div class="col-6 col-md-4 col-lg-3 mb-4">
+        <div class="col-6 col-md-4 col-lg-2 mb-4">
             <div class="card h-100">
-                <img src="{{baseimageurl}}/full/!400,400/0/default.jpg" class="card-img-top" alt="{{alttext}}">
+                <img src="{{baseimageurl}}/full/!200,200/0/default.jpg" class="card-img-top" alt="{{alttext}}">
                 <div class="card-body p-2">
                     {{#if alttext}}<p class="card-text small mb-1">{{alttext}}</p>{{/if}}
                     {{#if description}}<p class="card-text small text-muted">{{description}}</p>{{/if}}
@@ -126,6 +170,41 @@
         </div>
     {{/object.images}}
     </div>
+
+    {{#if similar}}
+    <hr>
+
+    <h3>Similar objects <span class="badge badge-pill badge-warning p-2 align-middle" style="font-size: 0.5em;">STAGING</span></h3>
+    {{#if multipleSimilarityGroups}}
+    <p class="text-muted">Each group is a different way of measuring similarity, so the scores are on their own scales and are not comparable between groups.</p>
+    {{/if}}
+
+    {{#each similar}}
+    <div class="pb-4">
+        <h5 class="mb-0">{{label}}</h5>
+        {{#if description}}<p class="text-muted small mb-2">{{description}}</p>{{/if}}
+
+        <div class="d-flex flex-wrap">
+            {{#each records}}
+            <a href="/objects/{{objectid}}" class="card similar-card mr-3 mb-3 text-decoration-none text-dark" title="{{title}}{{#if artist}} &#10;{{artist}}{{/if}}{{#if dated}} &#10;{{dated}}{{/if}}{{#if classification}} &#10;{{classification}}{{/if}}">
+                <div class="similar-thumb bg-light d-flex align-items-center justify-content-center">
+                    {{#if primaryimageurl}}
+                        <img src="{{primaryimageurl}}/full/!130,130/0/default.jpg" alt="{{title}}">
+                    {{else}}
+                        <span class="text-muted small">No image</span>
+                    {{/if}}
+                </div>
+                <div class="card-body p-2">
+                    <p class="card-text small mb-1 similar-title">{{title}}</p>
+                    {{#if artist}}<p class="card-text small text-muted mb-1 similar-artist">{{artist}}</p>{{/if}}
+                    <p class="card-text small text-muted mb-0">Score {{score}}</p>
+                </div>
+            </a>
+            {{/each}}
+        </div>
+    </div>
+    {{/each}}
+    {{/if}}
 
     <h3>Activity</h3>
     <div class="pb-4">
