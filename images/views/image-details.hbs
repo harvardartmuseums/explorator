@@ -50,15 +50,6 @@
 				<dd class="col-sm-8">{{image.technique}}</dd>
 				{{/if}}
 
-				{{#if image.descriptions}}
-				<dt class="col-sm-4">Descriptions</dt>
-				<dd class="col-sm-8">
-					{{#each image.descriptions}}
-					{{author}}<br>
-					{{text}}
-					{{/each}}
-				</dd>
-				{{/if}}
 			</dl>
 
 			{{#if image.alttext}}
@@ -73,23 +64,95 @@
 		</div>
 	</div>
 
-	{{#if annotations}}
+	{{#if image.descriptions}}
 	<hr>
-	<h3>Annotations</h3>
-	<div class="row">
-		{{#each annotations}}
-		<div class="col-md-6 mb-3">
-			<div class="card">
-				<div class="card-body">
-					<h5 class="card-title">{{source}}{{#if model}} <small class="text-muted">({{model}})</small>{{/if}}</h5>
-					<p class="card-text" style="white-space: pre-line;">{{body}}</p>
-				</div>
-			</div>
-		</div>
-		{{/each}}
+	<h3>Synthesized description</h3>
+	{{#each image.descriptions}}
+	<div class="mb-3">
+		<p class="text-muted small mb-1">{{author}}{{#if method}} &middot; {{method}}{{/if}}</p>
+		<div class="prose clamp">{{text}}</div>
 	</div>
+	{{/each}}
 	{{/if}}
+
+	{{#if similar}}
+	<hr>
+	<h3>Similar images <span class="badge badge-pill badge-warning p-2 align-middle" style="font-size: 0.5em;">STAGING</span></h3>
+	<p class="text-muted">Each row is a different way of measuring similarity, so the scores are on their own scales and are not comparable between rows.</p>
+
+	{{#each similar}}
+	<div class="mb-4">
+		<h5 class="mb-0">{{label}}</h5>
+		<p class="text-muted small mb-2">{{description}}</p>
+
+		<div class="d-flex flex-nowrap overflow-auto pb-2">
+			{{#each records}}
+			<div class="flex-shrink-0 mr-3" style="width: 160px;">
+				<a href="/images/{{imageid}}" class="text-decoration-none text-dark" title="{{#if alttext}}{{alttext}}{{else}}Image {{imageid}}{{/if}}">
+					<div class="bg-light d-flex align-items-center justify-content-center" style="height: 160px;">
+						{{#if baseimageurl}}
+							<img src="{{baseimageurl}}/full/!160,160/0/default.jpg" alt="{{alttext}}" style="max-width: 100%; max-height: 100%;">
+						{{else}}
+							<span class="text-muted small">No image</span>
+						{{/if}}
+					</div>
+					<div class="small text-muted mt-1">
+						<div>{{imageid}}</div>
+						<div>Score {{score}}</div>
+					</div>
+				</a>
+			</div>
+			{{/each}}
+		</div>
+	</div>
+	{{/each}}
+	{{/if}}
+
+	{{#if descriptionGroups}}
+	<hr>
+	<h3>Model descriptions <span class="badge badge-secondary align-middle" style="font-size: 0.5em;">{{descriptionCount}}</span></h3>
+	<p class="text-muted">What each vision model saw, grouped by the service that produced it.</p>
+
+	{{#each descriptionGroups}}
+	<details class="border rounded mb-2" {{#if @first}}open{{/if}}>
+		<summary class="p-2 bg-light">
+			<strong>{{source}}</strong>
+			<span class="text-muted small">{{countLabel}}</span>
+		</summary>
+		<div class="p-3">
+			{{#each items}}
+			<div class="{{#unless @last}}mb-3 pb-3 border-bottom{{/unless}}">
+				<p class="text-muted small mb-1">{{#if model}}{{model}}{{else}}unknown model{{/if}}</p>
+				<div class="prose clamp">{{body}}</div>
+			</div>
+			{{/each}}
+		</div>
+	</details>
+	{{/each}}
+	{{/if}}
+
+	{{#if tagGroups}}
+	<hr>
+	<h3>Tags <span class="badge badge-secondary align-middle" style="font-size: 0.5em;">{{tagCount}}</span></h3>
+	<p class="text-muted">Single-term labels from automated tagging services.</p>
+
+	{{#each tagGroups}}
+	<details class="border rounded mb-2">
+		<summary class="p-2 bg-light">
+			<strong>{{source}}</strong>
+			<span class="text-muted small">{{countLabel}}</span>
+		</summary>
+		<div class="p-3">
+			{{#each terms}}<span class="badge badge-pill badge-light border mr-1 mb-1 p-2 font-weight-normal">{{this}}</span>{{/each}}
+		</div>
+	</details>
+	{{/each}}
+	{{/if}}
+
+
 </div>
+
+<script src="/javascripts/prose-clamp.js"></script>
 
 <footer class="page-footer grey darken-1 font-small p-3">
 	<div class="container-responsive text-left">
