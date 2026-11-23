@@ -4,14 +4,11 @@ var _ = require('lodash');
 
 let HAM = new ham(process.env.apikey);
 
-const STAGING_BASE_URL = 'https://staging.api.harvardartmuseums.org';
+const API_BASE_URL = 'https://api.harvardartmuseums.org';
 
-let HAM_STAGING = new ham(process.env.apikey);
-HAM_STAGING.baseurl = STAGING_BASE_URL;
-
-/* The keys the staging /image/:id/similar endpoint returns, in the order we
-   want to show them. Each one is a different notion of "similar", so their
-   scores are on their own scales and are not comparable across groups. */
+/* The keys /image/:id/similar returns, in the order we want to show them. Each
+   one is a different notion of "similar", so their scores are on their own
+   scales and are not comparable across groups. */
 const SIMILARITY_GROUPS = [
   {key: 'semantic', label: 'Semantic', description: 'Images that depict something similar'},
   {key: 'perceptual', label: 'Perceptual', description: 'Images with a similar composition and structure'},
@@ -19,7 +16,7 @@ const SIMILARITY_GROUPS = [
 ];
 
 async function getSimilarImages(id) {
-  let url = `${STAGING_BASE_URL}/image/${encodeURIComponent(id)}/similar?apikey=${process.env.apikey}`;
+  let url = `${API_BASE_URL}/image/${encodeURIComponent(id)}/similar?apikey=${process.env.apikey}`;
 
   let response = await fetch(url);
   if (!response.ok) return [];
@@ -165,7 +162,7 @@ router.get('/semantic-search', function(req, res, next) {
 
 /* GET the image details page. */
 router.get('/:id', async function(req, res, next) {
-  let image = await HAM_STAGING.Images.get(req.params.id);
+  let image = await HAM.Images.get(req.params.id);
 
   let [annotations, similar] = await Promise.all([
     // An image can carry well over 200 annotations, so ask for enough to avoid

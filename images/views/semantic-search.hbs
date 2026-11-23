@@ -1,6 +1,6 @@
 <header class="jumbotron grey lighten-4">
 	<h1>Image Explorer</h1>
-	<p class="lead">Semantic search on the images endpoint (staging API)</p>
+	<p class="lead">Semantic search on the images endpoint</p>
 </header>
 
 <div class="container-fluid p-4">
@@ -19,7 +19,6 @@
 			<div class="col-auto mb-2">
 				<button type="button" class="btn btn-primary" id="search-button">Search</button>
 				<button type="button" class="btn btn-outline-secondary" id="clear-button">Clear</button>
-				<span class="ml-2"><span class="badge badge-pill badge-warning p-2">STAGING</span></span>
 			</div>
 		</div>
 	</div>
@@ -117,10 +116,9 @@
 			if (!query) return;
 
 			let params = new URLSearchParams({
-				semantic: query,
+				semantic: query
 				{{!-- keyword: query, --}}
 				{{!-- match: 'any', --}}
-				env: 'staging'
 			});
 
 			let url = '/data/images?' + params.toString();
