@@ -1,0 +1,37 @@
+<style>
+	.hooklist { max-width: 820px; }
+	.hooklist ol { padding: 0; margin: 0; list-style: none; }
+	.hooklist li {
+		padding: 5px 0;
+		border-bottom: 1px solid #f1f4f6;
+		font-size: 0.95rem;
+		line-height: 1.4;
+		color: #263238;
+	}
+	.hooklist .count { font-size: 0.82rem; color: #78909c; }
+</style>
+
+<header class="jumbotron grey lighten-4 mb-0">
+	<h1>Interpretive hooks</h1>
+	<p class="lead">Every one of them, A to Z</p>
+</header>
+
+<div class="container hooklist p-4">
+	{{#if error}}
+		<div class="alert alert-warning">{{error}}</div>
+	{{else}}
+		<p class="count mb-3">
+			{{uniqueString}} phrases{{#if repeats}}, deduplicated from {{totalString}}{{/if}}
+		</p>
+
+		<ol>
+			{{#each texts}}<li>{{this}}</li>{{/each}}
+		</ol>
+	{{/if}}
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>

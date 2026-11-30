@@ -26,7 +26,6 @@
     "hbs": "~4.0.1",
     "lodash": "^4.17.21",
     "morgan": "~1.7.0",
-    "serve-favicon": "~2.3.0",
     "striptags": "^3.2.0"
   },
   "devDependencies": {

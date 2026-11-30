@@ -2,7 +2,6 @@ const {AzureChatOpenAI} = require('@langchain/openai');
 const {ChatBedrockConverse} = require('@langchain/aws');
 const {ChatPromptTemplate} = require('@langchain/core/prompts');
 const _ = require('lodash');
-let striptags = require('striptags');
 
 const storyTypes = [
   {
@@ -193,8 +192,6 @@ async function aiStory(modelMetadata, storyFramework, artwork, artwork1) {
     const regex = new RegExp('<turn[^>]*>', 'gi');
     dialog = dialog.replace(regex, '');
     dialog = _.split(dialog, '</turn>');
-    
-    let rawText = response.content;
 
     return dialog;
 }

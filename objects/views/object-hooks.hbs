@@ -1,0 +1,545 @@
+<style>
+	.hooks { max-width: 1180px; }
+
+	/* Categorical slots 1-3. Every hook also carries its type as a word, which is
+	   what lets the aqua sit on a light surface. */
+	.hooks {
+		--concrete: #2a78d6;
+		--interpretive: #eb6834;
+		--mixed: #1baf7a;
+		--ink: #263238;
+		--muted: #78909c;
+		--rule: #eceff1;
+	}
+
+	.subtle { font-size: 0.82rem; color: var(--muted); }
+
+	.countline { font-size: 0.95rem; color: #455a64; }
+	.countline strong { font-size: 1.5rem; font-weight: 500; color: var(--ink); }
+	.countline + .countline { margin-left: 26px; }
+
+	/* Coverage -------------------------------------------------------------- */
+
+	.coverage { border: 1px solid var(--rule); border-radius: 4px; }
+	.coverage summary {
+		cursor: pointer;
+		padding: 10px 16px;
+		font-size: 0.86rem;
+		color: #455a64;
+		outline: none;
+	}
+	.coverage summary::-webkit-details-marker { color: var(--muted); }
+	.coverage-body { padding: 4px 16px 18px; }
+
+	.covrow { display: flex; align-items: center; gap: 12px; padding: 3px 0; font-size: 0.8rem; }
+	.covrow-name { flex: 0 0 240px; text-align: right; color: #455a64; }
+	.covrow-bar { flex: 1 1 auto; min-width: 0; }
+	.covrow-num { flex: 0 0 160px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+	/* The track is as wide as the department is large; the fill is its hooked part. */
+	.track { height: 14px; background: #eceff1; border-radius: 2px; }
+	.track-fill { height: 100%; background: #2a78d6; border-radius: 2px; }
+
+	/* Controls -------------------------------------------------------------- */
+
+	.bar { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+
+	.types button {
+		border: 1px solid #cfd8dc;
+		background: #fff;
+		padding: 5px 13px;
+		font-size: 0.82rem;
+		color: #455a64;
+		cursor: pointer;
+	}
+	.types button:first-child { border-radius: 3px 0 0 3px; }
+	.types button:last-child { border-radius: 0 3px 3px 0; }
+	.types button + button { border-left: none; }
+	.types button.on { background: #37474f; border-color: #37474f; color: #fff; }
+
+	/* Cards ----------------------------------------------------------------- */
+
+	.wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+	@media (max-width: 900px) { .wall { grid-template-columns: 1fr; } }
+
+	.card-hook {
+		display: flex;
+		gap: 16px;
+		padding: 16px;
+		border: 1px solid var(--rule);
+		border-radius: 4px;
+		background: #fff;
+	}
+
+	.shot { flex: 0 0 auto; width: 200px; }
+	.shot img {
+		width: 200px; height: 200px;
+		object-fit: contain;
+		background: #fafafa;
+	}
+	.shot-missing {
+		width: 200px; height: 200px;
+		display: flex; align-items: center; justify-content: center;
+		background: #fafafa;
+		font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: #b0bec5;
+	}
+
+	.said { flex: 1 1 auto; min-width: 0; }
+
+	.hook { padding: 7px 0; }
+	.hook + .hook { border-top: 1px dotted #eceff1; }
+	.hook-type {
+		display: block;
+		font-size: 0.62rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		margin-bottom: 2px;
+	}
+	.hook-type .dot {
+		display: inline-block;
+		width: 7px; height: 7px;
+		border-radius: 50%;
+		margin-right: 5px;
+		vertical-align: baseline;
+	}
+	.hook-text { font-size: 0.98rem; line-height: 1.45; color: var(--ink); }
+
+	.hook-concrete .hook-type { color: var(--concrete); }
+	.hook-concrete .dot { background: var(--concrete); }
+	.hook-interpretive .hook-type { color: var(--interpretive); }
+	.hook-interpretive .dot { background: var(--interpretive); }
+	.hook-mixed .hook-type { color: var(--mixed); }
+	.hook-mixed .dot { background: var(--mixed); }
+
+	.hook-version {
+		display: block;
+		color: #b0bec5;
+	}
+
+	.caption {
+		margin-top: 11px;
+		padding-top: 9px;
+		border-top: 1px solid var(--rule);
+		font-size: 0.78rem;
+		color: #607d8b;
+		line-height: 1.5;
+	}
+	.caption a { color: #455a64; }
+	.caption .obj-title { font-weight: 500; }
+
+	.evidence-link {
+		font-size: 0.72rem;
+		color: var(--muted);
+		cursor: pointer;
+		border: none;
+		background: none;
+		padding: 0;
+		text-decoration: underline;
+	}
+	.evidence {
+		margin-top: 9px;
+		max-height: 260px;
+		overflow-y: auto;
+		padding: 9px 11px;
+		background: #f7f9fa;
+		border-left: 3px solid #cfd8dc;
+		font-size: 0.78rem;
+		line-height: 1.5;
+		color: #546e7a;
+	}
+	.evidence .who {
+		display: block;
+		font-size: 0.62rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #90a4ae;
+		margin-bottom: 2px;
+	}
+	.evidence p + .who { margin-top: 8px; }
+
+	/* Look first ------------------------------------------------------------- */
+
+	/* The whole point of a hook is to make you look. In this mode the words arrive
+	   with nothing attached, and the work is a click away. */
+	.lookfirst .card-hook { flex-direction: column; }
+	.lookfirst .shot, .lookfirst .caption { display: none; }
+	.lookfirst .hook-text { font-size: 1.12rem; }
+	.lookfirst .reveal { display: inline-block; }
+	.reveal {
+		display: none;
+		margin-top: 10px;
+		font-size: 0.74rem;
+		color: var(--muted);
+		background: none;
+		border: 1px solid #cfd8dc;
+		border-radius: 3px;
+		padding: 3px 11px;
+		cursor: pointer;
+	}
+	.reveal:hover { border-color: #37474f; color: #37474f; }
+	.lookfirst .card-hook.shown { flex-direction: row; }
+	.lookfirst .card-hook.shown .shot,
+	.lookfirst .card-hook.shown .caption { display: block; }
+	.lookfirst .card-hook.shown .reveal { display: none; }
+	.lookfirst .card-hook.shown .hook-text { font-size: 0.98rem; }
+
+	.note { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
+</style>
+
+<header class="jumbotron grey lighten-4 mb-0">
+	<h1>Discovery hooks</h1>
+	<p class="lead">Short phrases written to encourage new ways of looking</p>
+</header>
+
+<div class="container hooks lookfirst p-4">
+
+	{{#if coverage}}
+		<div class="d-flex flex-wrap align-items-baseline mb-3">
+			<div class="countline"><strong>{{coverage.objects}}</strong> objects have hooks</div>
+			<div class="countline"><strong>{{coverage.hooks}}</strong> hooks in all</div>
+			<div class="countline"><strong>{{coverage.share}}%</strong> of the collection</div>
+		</div>
+
+		<details class="coverage mb-4">
+			<summary>Where the hooks are &mdash; and what wrote them</summary>
+			<div class="coverage-body">
+				<p class="subtle mb-3">
+					Each track is as wide as the department is large; the filled part has hooks.
+					{{coverage.objects}} of {{coverage.collection}} public records are covered.
+				</p>
+
+				{{#each coverage.departments}}
+					<div class="covrow">
+						<div class="covrow-name">{{label}}</div>
+						<div class="covrow-bar">
+							<div class="track" style="width: {{track}}%;" title="{{countString}} of {{totalString}} have hooks">
+								<div class="track-fill" style="width: {{fill}}%;"></div>
+							</div>
+						</div>
+						<div class="covrow-num">{{countString}} / {{totalString}} &middot; {{share}}%</div>
+					</div>
+				{{/each}}
+
+				<div class="row mt-4">
+					<div class="col-md-4">
+						<div class="subtle mb-1">By type</div>
+						{{#each coverage.types}}
+							<div style="font-size: 0.8rem;">{{key}} &mdash; {{count}}</div>
+						{{/each}}
+					</div>
+					<div class="col-md-4">
+						<div class="subtle mb-1">By prompt version</div>
+						{{#each coverage.versions}}
+							<div style="font-size: 0.8rem;">{{key}} &mdash; {{count}}</div>
+						{{/each}}
+					</div>
+					<div class="col-md-4">
+						<div class="subtle mb-1">Written by</div>
+						<div style="font-size: 0.8rem; word-break: break-all;">{{coverage.model}}</div>
+					</div>
+				</div>
+			</div>
+		</details>
+	{{else}}
+		<div class="alert alert-warning">
+			Could not read the hook coverage from the API. The draws below may still work.
+		</div>
+	{{/if}}
+
+	<div class="bar py-3 mb-4 d-flex flex-wrap align-items-center" style="gap: 14px 20px;">
+		<button type="button" id="shuffle" class="btn btn-sm btn-dark mb-0">Shuffle</button>
+
+		<div class="types d-flex">
+			<button type="button" data-type="all" class="on">All three</button>
+			{{#each types}}
+				<button type="button" data-type="{{key}}" title="{{description}}">{{label}}</button>
+			{{/each}}
+		</div>
+
+		<select id="department" class="form-control form-control-sm" style="width: auto;">
+			<option value="">Every department</option>
+			{{#each coverage.departments}}
+				<option value="{{name}}">{{label}} ({{countString}})</option>
+			{{/each}}
+		</select>
+
+		<select id="classification" class="form-control form-control-sm" style="width: auto;">
+			<option value="">Every classification</option>
+			{{#each coverage.classifications}}
+				<option value="{{name}}">{{label}} ({{count}})</option>
+			{{/each}}
+		</select>
+
+		<div class="custom-control custom-checkbox">
+			<input type="checkbox" class="custom-control-input" id="lookfirst" checked>
+			<label class="custom-control-label subtle" for="lookfirst" title="Hide the work until you have read the words">Read first</label>
+		</div>
+	</div>
+
+	<div id="status" class="subtle mb-3"></div>
+
+	<div id="loader" style="display:none;" class="subtle py-3">
+		Drawing <img src="/images/ajax-loader.gif" height="20">
+	</div>
+
+	<div id="wall" class="wall"></div>
+
+	<div class="text-center my-4">
+		<button type="button" id="more" class="btn btn-sm btn-outline-secondary" style="display:none;">Draw more</button>
+	</div>
+
+	<p class="note mt-4 mb-0">
+		Hooks are written by a language model from AI-generated descriptions of the
+		image, not by museum staff, and they are not catalogue text. Each one names
+		the annotations it was drawn from &mdash; follow <em>where this came from</em>
+		to see whether the phrase is in the picture or invented. The hooks are not
+		searchable: neither query interface can see inside them, which is why this
+		page samples at random rather than letting you look one up.
+	</p>
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>
+
+<script id="card-template" type="text/template">
+	\{{#records}}
+		<div class="card-hook" data-object-id="\{{objectid}}">
+			<div class="shot">
+				<a href="/objects/\{{objectid}}">
+					\{{#if thumb}}
+						<img src="\{{thumb}}" alt="\{{title}}" loading="lazy">
+					\{{else}}
+						<div class="shot-missing">no image</div>
+					\{{/if}}
+				</a>
+			</div>
+			<div class="said">
+				\{{#each shown}}
+					<div class="hook hook-\{{key}}">
+						<span class="hook-type">
+							<span class="dot"></span>\{{label}}
+						</span>
+						<div class="hook-text">\{{text}}</div>
+					</div>
+				\{{/each}}
+
+				<button type="button" class="reveal">Show the work</button>
+
+				<div class="caption">
+					<span class="obj-title"><a href="/objects/\{{objectid}}">\{{title}}</a></span>
+					\{{#if artist}}<br>\{{artist}}\{{/if}}
+					\{{#if dated}} &middot; \{{dated}}\{{/if}}
+					<br>\{{classification}}\{{#if culture}} &middot; \{{culture}}\{{/if}} &middot; \{{objectnumber}}
+					\{{#if version}}<span class="hook-version">\{{version}}</span>\{{/if}}
+					\{{#if annotationids}}
+						<br><button type="button" class="evidence-link" data-ids="\{{annotationids}}">where this came from</button>
+					\{{/if}}
+				</div>
+			</div>
+		</div>
+	\{{/records}}
+</script>
+
+<script>
+	var DRAW = 24;
+
+	// The type buttons are the one list of types the page has; reading them back
+	// keeps the legend, the filter and the card order from drifting apart.
+	var TYPES = [];
+	var template = null;
+	var showing = 'all';
+	var seen = {};          // objectid -> true, so a second random draw cannot repeat
+	var drawing = false;
+
+	function esc(value) {
+		return $('<div>').text(value === null || value === undefined ? '' : String(value)).html();
+	}
+
+	/* Hooks arrive keyed by type. Lay them out in the fixed order the legend uses,
+	   skipping any the record happens to be missing -- the three counts are close
+	   but not identical, so a record with only two is normal. */
+	function decorate(records) {
+		records.forEach(function (record) {
+			record.thumb = record.primaryimageurl
+				? record.primaryimageurl + '/full/400,/0/default.jpg'
+				: null;
+
+			var hooks = record.hooks || {};
+
+			record.shown = TYPES
+				.filter(function (t) { return hooks[t.key] && hooks[t.key].text; })
+				.map(function (t) {
+					return {key: t.key, label: t.label, text: hooks[t.key].text};
+				});
+
+			/* Three prompt versions are in play across the set and they are the most
+			   likely explanation for a phrase that reads oddly, so the card names the
+			   one it was written under. A record's hooks have always shared a version
+			   so far, but nothing in the data guarantees it. */
+			var versions = Object.keys(hooks)
+				.map(function (key) { return hooks[key].promptversion; })
+				.filter(Boolean)
+				.filter(function (v, i, all) { return all.indexOf(v) === i; });
+
+			record.version = versions.length === 1 ? 'prompt ' + versions[0]
+				: versions.length ? 'prompts ' + versions.join(', ') : null;
+
+			// Every hook names its own sources; the card asks for them together.
+			var ids = [];
+			Object.keys(hooks).forEach(function (key) {
+				(hooks[key].sourceannotationids || []).forEach(function (id) {
+					if (ids.indexOf(id) < 0) ids.push(id);
+				});
+			});
+			record.annotationids = ids.join(',');
+		});
+
+		return records.filter(function (record) { return record.shown.length; });
+	}
+
+	function params(size) {
+		var p = new URLSearchParams();
+		p.set('size', size);
+		if ($('#department').val()) p.set('department', $('#department').val());
+		if ($('#classification').val()) p.set('classification', $('#classification').val());
+		return p;
+	}
+
+	function describeFilters() {
+		var bits = [];
+		if ($('#department').val()) bits.push($('#department option:selected').text().replace(/ \(.*\)$/, ''));
+		if ($('#classification').val()) bits.push($('#classification option:selected').text().replace(/ \(.*\)$/, ''));
+		return bits.length ? ' from ' + esc(bits.join(', ')) : '';
+	}
+
+	/* `sort=random` re-seeds on every request, so there is no stable paging through a
+	   shuffled set -- "draw more" is another random handful, and the duplicates it
+	   turns up are dropped rather than paged around. */
+	function draw(append) {
+		if (drawing) return;
+		drawing = true;
+
+		if (!append) {
+			seen = {};
+			$('#wall').empty();
+			$('#more').hide();
+		}
+
+		$('#loader').show();
+
+		$.getJSON('/objects/hooks/data?' + params(DRAW).toString())
+			.done(function (response) {
+				var fresh = (response.records || []).filter(function (record) {
+					if (seen[record.objectid]) return false;
+					seen[record.objectid] = true;
+					return true;
+				});
+
+				var records = decorate(fresh);
+
+				if (!records.length && !append) {
+					$('#status').html('Nothing with hooks' + describeFilters() + '.');
+					return;
+				}
+
+				$('#wall').append(template({records: records}));
+				repaintTypes();
+
+				var total = Object.keys(seen).length;
+				$('#status').html('Showing ' + total + (total === 1 ? ' object' : ' objects') +
+					describeFilters() + ', drawn at random.');
+				$('#more').show();
+			})
+			.fail(function (jqXHR) {
+				var body = jqXHR.responseJSON;
+				$('#status').html('<span class="text-danger">' +
+					esc((body && body.error) || 'Could not draw from the API.') + '</span>');
+			})
+			.always(function () {
+				$('#loader').hide();
+				drawing = false;
+			});
+	}
+
+	/* Redrawing on a type change would throw away the objects on screen and make the
+	   three types impossible to compare, so the cards are rewritten in place. */
+	function repaintTypes() {
+		$('#wall .card-hook').each(function () {
+			var card = $(this);
+			card.find('.hook').each(function () {
+				var mine = $(this).attr('class').indexOf('hook-' + showing) >= 0;
+				$(this).toggle(showing === 'all' || mine);
+			});
+		});
+	}
+
+	function showEvidence(button) {
+		var caption = button.closest('.caption');
+		if (caption.find('.evidence').length) {
+			caption.find('.evidence').toggle();
+			return;
+		}
+
+		button.prop('disabled', true).text('loading…');
+
+		$.getJSON('/objects/hooks/evidence?ids=' + encodeURIComponent(button.data('ids')))
+			.done(function (response) {
+				var records = response.records || [];
+				if (!records.length) {
+					caption.append('<div class="evidence">Those annotations are no longer available.</div>');
+					return;
+				}
+
+				var html = records.map(function (a) {
+					var who = [a.source, a.feature === 'full' ? 'whole image' : a.feature]
+						.filter(Boolean).join(' · ');
+					return '<span class="who">' + esc(who) + '</span><p class="mb-0">' + esc(a.body) + '</p>';
+				}).join('');
+
+				caption.append('<div class="evidence">' + html + '</div>');
+			})
+			.fail(function () {
+				caption.append('<div class="evidence">Could not load those annotations.</div>');
+			})
+			.always(function () {
+				button.prop('disabled', false).text('where this came from');
+			});
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		template = Handlebars.compile($('#card-template').html());
+
+		TYPES = $('.types button[data-type]').not('[data-type="all"]').map(function () {
+			return {key: $(this).data('type'), label: $.trim($(this).text())};
+		}).get();
+
+		$('#shuffle').on('click', function () { draw(false); });
+		$('#more').on('click', function () { draw(true); });
+		$('#department, #classification').on('change', function () { draw(false); });
+
+		$('.types button').on('click', function () {
+			showing = $(this).data('type');
+			$('.types button').removeClass('on');
+			$(this).addClass('on');
+			repaintTypes();
+		});
+
+		$('#lookfirst').on('change', function () {
+			$('.hooks').toggleClass('lookfirst', this.checked);
+			if (!this.checked) $('#wall .card-hook').removeClass('shown');
+		});
+
+		$(document).on('click', '.reveal', function () {
+			$(this).closest('.card-hook').addClass('shown');
+		});
+
+		$(document).on('click', '.evidence-link', function () {
+			showEvidence($(this));
+		});
+
+		draw(false);
+	});
+</script>

@@ -1,9 +1,7 @@
-var express = require('express');
 const ham  = require('@harvardartmuseums/ham');
 const _ = require('lodash');
 var router = require("express-promise-router")();
 
-let HAM = new ham(process.env.apikey);
 let HAM_OWNER = new ham(process.env.apikey_owner);
 
 /* GET home page. */

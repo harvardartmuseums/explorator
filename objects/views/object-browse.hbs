@@ -59,15 +59,10 @@
 					<input type="checkbox" class="custom-control-input" id="toggle-xray">
 					<label class="custom-control-label" for="toggle-xray">X-Ray</label>
 				</div>
-				<div class="custom-control custom-checkbox">
-					<input type="checkbox" class="custom-control-input" id="toggle-staging">
-					<label class="custom-control-label" for="toggle-staging">Staging API</label>
-				</div>
 			</div>
 			<div class="col-auto mb-2">
 				<button type="button" class="btn btn-primary" id="search-objects-button">Search</button>
 				<button type="button" class="btn btn-outline-secondary" id="reset-search-criteria">Clear</button>
-				<span id="env-badge" class="ml-2" style="display:none;"><span id="env-badge-text" class="badge badge-pill p-2"></span></span>
 			</div>
 		</div>
 	</div>
@@ -165,16 +160,6 @@
 <script id="info-template" type="text/template">
 	\{{totalrecords}} objects
 </script>
-<script id="related-objects-template" type="text/template">
-	<div>
-		\{{#records}}
-			<div style="position:relative;float:left;height:100px;margin:2px;">
-				<a href="\{{url}}" target="_blank"><img src="\{{primaryimageurl}}/full/,100/0/default.jpg"></a>
-			</div>
-		\{{/records}}
-	</div>
-	<div style="clear:both;"></div>
-</script>
 
 <script>
 	let onviewFilter = '';
@@ -182,7 +167,6 @@
 	let highlightMode = false;
 	let matchAnyMode = false;
 	let xrayMode = false;
-	let stagingMode = false;
 
 	document.addEventListener("DOMContentLoaded", function() {
 		$("#objectname").val(window.location.hash.replace('#', ''));
@@ -221,11 +205,6 @@
 			fillObjects();
 		});
 
-		$("#toggle-staging").on("click", function(e) {
-			stagingMode = e.target.checked;
-			fillObjects();
-		});
-
 		$("#search-objects-button").on("click", function() {
 			window.location.hash = $("#objectname").val();
 			fillObjects();
@@ -240,13 +219,11 @@
 			$("#toggle-highlight").prop('checked', false);
 			$("#toggle-match-any").prop('checked', false);
 			$("#toggle-xray").prop('checked', false);
-			$("#toggle-staging").prop('checked', false);
 			onviewFilter = '';
 			debugMode = false;
 			highlightMode = false;
 			matchAnyMode = false;
 			xrayMode = false;
-			stagingMode = false;
 			$("#debug-panel").hide();
 			$("#xray-panel").hide();
 			$("#api-url-display").hide();
@@ -296,24 +273,12 @@
 			urlParameters.match = 'any';
 		}
 
-		if (stagingMode) {
-			urlParameters.env = 'staging';
-		}
-
 		var url = urlBase + "?" + $.param(urlParameters);
 
 		if (xrayMode && keyword.trim()) {
-			fillXray(keyword, stagingMode);
+			fillXray(keyword);
 		} else {
 			$("#xray-panel").hide();
-		}
-
-		if (stagingMode) {
-			$("#env-badge").show();
-			$("#env-badge-text").text("STAGING").removeClass("badge-success").addClass("badge-warning");
-		} else {
-			$("#env-badge").show();
-			$("#env-badge-text").text("PRODUCTION").removeClass("badge-warning").addClass("badge-success");
 		}
 
 		if (debugMode) {
@@ -390,7 +355,7 @@
 		})
 	}
 
-	async function fillXray(keyword, useStaging) {
+	async function fillXray(keyword) {
 		var terms = keyword.trim().split(/\s+/).filter(function(t) { return t.length > 0; });
 
 		// Build cumulative queries: "van", "van gogh", "van gogh shoes"
@@ -426,7 +391,6 @@
 				aggregation: JSON.stringify(deptAggs)
 			});
 			if (q.keyword) params.set('keyword', q.keyword);
-			if (useStaging) params.set('env', 'staging');
 			return fetch('/data/objects?' + params.toString()).then(function(r) { return r.json(); });
 		}));
 
@@ -437,7 +401,6 @@
 			aggregation: JSON.stringify(compAggs)
 		});
 		if (keyword.trim()) compParams.set('keyword', keyword.trim());
-		if (useStaging) compParams.set('env', 'staging');
 		var compResponse = await fetch('/data/objects?' + compParams.toString()).then(function(r) { return r.json(); });
 
 		$("#xray-loader").hide();

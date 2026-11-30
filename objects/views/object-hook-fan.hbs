@@ -1,0 +1,515 @@
+<style>
+	.fanpage { --accent: #eb6834; }
+
+	/* The box stays put while the phrases scroll past it, so the word you typed is
+	   always there next to the column it is holding together. */
+	.hub {
+		position: sticky;
+		top: 0;
+		z-index: 3;
+		padding: 18px 0 14px;
+		text-align: center;
+		background: linear-gradient(#fff 72%, rgba(255,255,255,0));
+	}
+
+	/* No box around it: the word you type is the head of the column below, so it is
+	   set like a heading with a rule under it rather than like a form control. */
+	.hub input {
+		width: 340px;
+		padding: 4px 6px 7px;
+		font-size: 1.6rem;
+		font-weight: 300;
+		text-align: center;
+		color: #263238;
+		border: none;
+		border-bottom: 2px solid #dfe5e8;
+		border-radius: 0;
+		background: transparent;
+		transition: border-color 160ms ease-out;
+	}
+	.hub input:focus { outline: none; border-bottom-color: #607d8b; }
+	.hub input::placeholder { color: #d3dade; font-weight: 300; }
+
+	.tally { margin-top: 7px; font-size: 0.74rem; color: #90a4ae; height: 1em; }
+
+	/* Three columns: context, the word, context. The middle one is sized to the word
+	   and the two sides share what is left equally, which keeps the word column dead
+	   centre on the page -- directly under the box it came from. */
+	.kwic {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		max-width: 1180px;
+		margin: 0 auto;
+		padding: 0 20px 90px;
+		font-size: 0.9rem;
+		line-height: 1.5;
+	}
+
+	.kwic > div { padding: 3px 0; min-width: 0; }
+	.kwic .before { text-align: right; color: #546e7a; white-space: pre-wrap; }
+	.kwic .after  { text-align: left;  color: #546e7a; white-space: pre-wrap; }
+	.kwic .word   { text-align: center; color: var(--accent); white-space: nowrap; }
+
+	/* Every third row tinted, so the eye can track one phrase across the gap. */
+	.kwic .r-odd { background: #fafbfc; }
+
+	/* Folded in on the word, then let go. */
+	.kwic > div {
+		opacity: 0;
+		transition: opacity 320ms ease-out, transform 480ms cubic-bezier(.17,.84,.34,1);
+	}
+	.kwic .before { transform: translateX(26px); }
+	.kwic .after  { transform: translateX(-26px); }
+	.kwic .word   { transform: scale(.82); }
+	.kwic.out > div { opacity: 1; transform: none; }
+
+	/* A word in the context is a way back into the collection: click it and the
+	   column re-forms around that word instead. Only the ones worth pivoting on are
+	   live, so the affordance means something. */
+	.kwic .w { cursor: pointer; }
+	.kwic .row-hot .w:hover { text-decoration: underline; text-decoration-color: #b0bec5; }
+
+	.kwic .before, .kwic .word, .kwic .after { cursor: pointer; }
+	.kwic .row-hot.before, .kwic .row-hot.word, .kwic .row-hot.after { background: #f2f6f8; }
+	.kwic .r-odd.row-hot { background: #eef3f6; }
+
+	/* Opening a row parts it at the word and drops the work in underneath. */
+	.kwic .open.before { transform: translateX(-12px); }
+	.kwic .open.after  { transform: translateX(12px); }
+	.kwic .open.word   { font-weight: 500; }
+
+	.panel {
+		grid-column: 1 / -1;
+		overflow: hidden;
+		max-height: 0;
+		opacity: 0;
+		transition: max-height 420ms cubic-bezier(.17,.84,.34,1), opacity 300ms ease-out;
+	}
+	.panel.open { max-height: 460px; opacity: 1; }
+
+	.panel-in {
+		display: flex;
+		justify-content: center;
+		gap: 22px;
+		padding: 18px 10px 24px;
+		border-bottom: 1px solid #eceff1;
+	}
+	.panel img {
+		width: 230px; height: 230px;
+		object-fit: contain;
+		background: #fafafa;
+		flex: 0 0 auto;
+	}
+	.panel-said { flex: 0 1 620px; min-width: 0; }
+
+	.panel .alsohook { padding: 6px 0; }
+	.panel .alsohook + .alsohook { border-top: 1px dotted #eceff1; }
+	.panel .alsotype {
+		display: block;
+		font-size: 0.6rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		margin-bottom: 1px;
+	}
+	.panel .t-concrete .alsotype { color: #2a78d6; }
+	.panel .t-mixed .alsotype { color: #1baf7a; }
+	.panel .alsotext { font-size: 0.92rem; color: #263238; line-height: 1.4; }
+
+	.panel .cat {
+		margin-top: 12px;
+		padding-top: 10px;
+		border-top: 1px solid #eceff1;
+		font-size: 0.78rem;
+		color: #607d8b;
+		line-height: 1.5;
+	}
+	.panel .cat .t { font-weight: 500; color: #37474f; }
+	.panel .cat a { color: #455a64; }
+
+	/* Distribution ---------------------------------------------------------- */
+
+	/* Below the sticky box rather than inside it: opened, it belongs with the rows
+	   it describes and should scroll away with them. */
+	.dist {
+		max-width: 760px;
+		margin: 0 auto 10px;
+		border: 1px solid #eceff1;
+		border-radius: 4px;
+	}
+	.dist[hidden] { display: none; }
+	.dist summary {
+		cursor: pointer;
+		padding: 7px 14px;
+		font-size: 0.76rem;
+		color: #607d8b;
+		outline: none;
+	}
+	.dist summary::-webkit-details-marker { color: #b0bec5; }
+	.dist-body { padding: 2px 14px 14px; }
+
+	.dist-key { font-size: 0.68rem; color: #a7b4bc; margin-bottom: 8px; line-height: 1.5; }
+
+	.dist-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; font-size: 0.74rem; }
+	.dist-name { flex: 0 0 150px; text-align: right; color: #546e7a; }
+	.dist-track {
+		flex: 1 1 auto;
+		position: relative;
+		height: 13px;
+		background: #eceff1;
+		border-radius: 2px;
+	}
+	.dist-fill { height: 100%; background: #2a78d6; border-radius: 2px; }
+
+	/* Where this classification would sit if the word were spread evenly across the
+	   collection. Overshoot the tick and the word leans that way. */
+	.dist-tick {
+		position: absolute;
+		top: -2px;
+		bottom: -2px;
+		width: 2px;
+		background: #37474f;
+	}
+	.dist-num { flex: 0 0 136px; color: #90a4ae; font-variant-numeric: tabular-nums; }
+	.dist-lift { flex: 0 0 62px; text-align: right; font-variant-numeric: tabular-nums; color: #b0bec5; }
+	.dist-lift.over { color: #37474f; }
+
+	.empty { text-align: center; color: #b0bec5; font-size: 0.86rem; padding: 40px 0; }
+
+	.hint { font-size: 0.72rem; color: #a7b4bc; margin-top: 4px; height: 1em; }
+</style>
+
+<header class="jumbotron grey lighten-4 mb-0">
+	<h1>Hooks in context</h1>
+	<p class="lead">Type a word and see every interpretive hook that contains it, lined up on the word</p>
+</header>
+
+<div class="fanpage">
+	<div class="hub">
+		<input type="text" id="word" placeholder="ghost" autocomplete="off" autofocus>
+		<div class="tally" id="tally"></div>
+		<div class="hint" id="hint"></div>
+	</div>
+
+	<details class="dist" id="dist" hidden>
+		<summary id="dist-summary"></summary>
+		<div class="dist-body">
+			<div class="dist-key">
+				Bar: share of these hooks. Tick: that classification&rsquo;s share of all
+				interpretive hooks &mdash; so a bar past its tick means the word leans that way.
+			</div>
+			<div id="dist-rows"></div>
+		</div>
+	</details>
+
+	<div class="kwic" id="kwic"></div>
+</div>
+
+<script>
+	var SHOW = 300;
+	var MIN_FOR_LIFT = 5;   // fewer hooks than this and a ratio is just noise
+
+	/* Function words make for a dull pivot, and anything under four letters is
+	   almost always one. Everything else in a phrase is fair game. */
+	var STOP = {};
+	('been being from have into that their them then there these they this were what ' +
+	 'when which while with your also just more most much some such than very each ' +
+	 'both only over under about where whose would could should').split(' ')
+		.forEach(function (w) { STOP[w] = true; });
+
+	var kwic, input, tally, hint, dist, distSummary, distRows;
+	var token = 0;
+	var rows = [];
+	var openRow = -1;
+
+	function esc(value) {
+		return $('<div>').text(value === null || value === undefined ? '' : String(value)).html();
+	}
+
+	/* Split each phrase on the first occurrence of the word, keeping the casing the
+	   writer used. Everything before goes right-aligned, everything after goes left,
+	   and the word lands in the middle column of every row. */
+	function split(text, word) {
+		var at = text.toLowerCase().indexOf(word.toLowerCase());
+		if (at < 0) return null;
+
+		return {
+			before: text.slice(0, at),
+			word: text.slice(at, at + word.length),
+			after: text.slice(at + word.length)
+		};
+	}
+
+	/* Wrap the pivotable words, leaving the whitespace exactly as it was -- the cells
+	   are pre-wrap, so their own spacing is what keeps punctuation tight. */
+	function wordify(text) {
+		return text.split(/(\s+)/).map(function (part) {
+			if (!part || /^\s+$/.test(part)) return esc(part);
+
+			var bare = part.replace(/[^A-Za-z-]/g, '');
+			if (bare.length < 4 || STOP[bare.toLowerCase()]) return esc(part);
+
+			return '<span class="w" data-w="' + esc(bare) + '">' + esc(part) + '</span>';
+		}).join('');
+	}
+
+	/* Shares run on a true 0-100% scale rather than being stretched to the biggest
+	   one, so a bar means the same thing from word to word -- and the baseline tick
+	   can never fall off the end of its own track. */
+	function drawDistribution(list, word) {
+		if (!list || !list.length) { dist.hidden = true; return; }
+
+		var top = list[0];
+		distSummary.textContent = list.length +
+			(list.length === 1 ? ' classification' : ' classifications') +
+			' \u2014 mostly ' + top.name.toLowerCase() + ' (' + top.share + '%)';
+
+		distRows.innerHTML = list.map(function (c) {
+			// One hook in a classification that holds 0.01% of the collection reads
+			// as x54, which is noise wearing the clothes of a finding. Below a
+			// handful the multiple says nothing, so it is left off and the count
+			// speaks for itself.
+			var solid = c.lift !== null && c.count >= MIN_FOR_LIFT;
+			var lift = solid ? '\u00d7' + c.lift.toFixed(1) : '';
+			var over = solid && c.lift >= 1.5;
+
+			return '<div class="dist-row">' +
+				'<div class="dist-name">' + esc(c.name) + '</div>' +
+				'<div class="dist-track" title="' + esc(c.name) + ': ' + c.share +
+					'% of these hooks, ' + c.baseline + '% of all interpretive hooks">' +
+					'<div class="dist-fill" style="width: ' + c.share + '%"></div>' +
+					'<div class="dist-tick" style="left: ' + c.baseline + '%"></div>' +
+				'</div>' +
+				'<div class="dist-num">' + c.countString + ' &middot; ' + c.share + '%</div>' +
+				'<div class="dist-lift' + (over ? ' over' : '') + '">' + lift + '</div>' +
+			'</div>';
+		}).join('');
+
+		dist.hidden = false;
+	}
+
+	function thumb(row) {
+		return row.img ? row.img + '/full/460,/0/default.jpg' : null;
+	}
+
+	function draw(list, word) {
+		kwic.className = 'kwic';
+		kwic.innerHTML = '';
+		openRow = -1;
+		leaveRow();
+
+		rows = list.map(function (row) {
+			var parts = split(row.text, word);
+			return parts ? $.extend({}, row, parts) : null;
+		}).filter(Boolean)
+			// The concordance sort: by what follows the word, so recurring turns of
+			// phrase end up next to each other instead of scattered down the page.
+			// Phrases that END on the word have nothing to sort on and would
+			// otherwise fill the top of the page with a blank right-hand column, so
+			// they collect at the bottom instead.
+			.sort(function (a, b) {
+				var ka = a.after.trim().toLowerCase() || '￿';
+				var kb = b.after.trim().toLowerCase() || '￿';
+				return ka.localeCompare(kb, 'en') ||
+					a.before.trim().toLowerCase().localeCompare(b.before.trim().toLowerCase(), 'en');
+			});
+
+		if (!rows.length) return;
+
+		var html = rows.map(function (row, i) {
+			var tint = i % 2 ? ' r-odd' : '';
+			// A long stagger over hundreds of rows would take half a minute, so the
+			// delay stops climbing once the fan is under way.
+			var style = ' style="transition-delay: ' + (Math.min(i, 44) * 13) + 'ms"';
+			var at = ' data-row="' + i + '"';
+
+			return '<div class="before' + tint + '"' + at + style + '>' + wordify(row.before) + '</div>' +
+				'<div class="word' + tint + '"' + at + style + '>' + esc(row.word) + '</div>' +
+				'<div class="after' + tint + '"' + at + style + '>' + wordify(row.after) + '</div>' +
+				'<div class="panel"' + at + '></div>';
+		}).join('');
+
+		kwic.innerHTML = html;
+
+		// Commit the folded state before releasing it, so the browser has something
+		// to move from. Reading offsetHeight forces that synchronously -- waiting on
+		// a frame instead leaves the rows stuck at opacity 0 wherever rAF does not
+		// run on schedule.
+		void kwic.offsetHeight;
+		kwic.classList.add('out');
+	}
+
+	function panelHtml(row) {
+		var image = thumb(row);
+
+		var also = [
+			{key: 'concrete', label: 'Concrete', text: row.concrete},
+			{key: 'mixed', label: 'Mixed', text: row.mixed}
+		].filter(function (h) { return h.text; }).map(function (h) {
+			return '<div class="alsohook t-' + h.key + '">' +
+				'<span class="alsotype">' + h.label + '</span>' +
+				'<div class="alsotext">' + esc(h.text) + '</div></div>';
+		}).join('');
+
+		var line = [row.artist, row.dated].filter(Boolean).map(esc).join(' &middot; ');
+		var kind = [row.cls].filter(Boolean).map(esc).join('');
+
+		return '<div class="panel-in">' +
+			(image ? '<a href="/objects/' + row.id + '"><img src="' + esc(image) +
+				'" alt="' + esc(row.title) + '" loading="lazy"></a>' : '') +
+			'<div class="panel-said">' + also +
+				'<div class="cat">' +
+					'<span class="t"><a href="/objects/' + row.id + '">' + esc(row.title) + '</a></span>' +
+					(line ? '<br>' + line : '') +
+					(kind ? '<br>' + kind : '') +
+				'</div>' +
+			'</div></div>';
+	}
+
+	function shut(i) {
+		$(kwic).find('[data-row="' + i + '"]').removeClass('open');
+	}
+
+	function reveal(i) {
+		var row = rows[i];
+		if (!row) return;
+
+		if (openRow === i) { shut(i); openRow = -1; return; }
+		if (openRow >= 0) shut(openRow);
+
+		var cells = $(kwic).find('[data-row="' + i + '"]');
+		var panel = cells.filter('.panel');
+
+		if (!panel.html()) panel.html(panelHtml(row));
+		cells.addClass('open');
+		openRow = i;
+	}
+
+	/* The image is the slow part of opening a row, so it starts loading before the
+	   click lands -- but only once the pointer has settled. Fetching on arrival
+	   meant scrolling the pointer down the list pulled every image it crossed, which
+	   for a full page of rows is several megabytes nobody asked for. */
+	var DWELL = 150;
+	var warmed = {};
+	var hoverRow = -1;
+	var dwell = null;
+
+	function warm(i) {
+		var row = rows[i];
+		if (!row || warmed[i]) return;
+		warmed[i] = true;
+
+		var url = thumb(row);
+		if (url) (new Image()).src = url;
+	}
+
+	function leaveRow() {
+		clearTimeout(dwell);
+		if (hoverRow >= 0) $(kwic).find('[data-row="' + hoverRow + '"]').removeClass('row-hot');
+		hoverRow = -1;
+	}
+
+	function pivot(word) {
+		input.value = word;
+		look();
+		window.scrollTo({top: 0, behavior: 'smooth'});
+	}
+
+	function look() {
+		var word = input.value.trim();
+		var mine = ++token;
+
+		if (!word) {
+			kwic.innerHTML = '';
+			rows = [];
+			tally.textContent = '';
+			hint.textContent = '';
+			dist.hidden = true;
+			return;
+		}
+
+		$.getJSON('/objects/hooks/fan/data?q=' + encodeURIComponent(word) + '&limit=' + SHOW)
+			.done(function (response) {
+				if (mine !== token) return;      // a later keystroke already won
+
+				var total = response.total || 0;
+				var list = response.rows || [];
+
+				tally.textContent = total
+					? total.toLocaleString() + (total === 1 ? ' hook' : ' hooks') +
+						(total > list.length ? ' — showing ' + list.length : '')
+					: 'no hooks with that word';
+
+				hint.innerHTML = total
+					? 'Click a row to see the work &middot; click any word to follow it' +
+						(total > list.length ? ' &middot; Enter for a different handful' : '')
+					: '';
+
+				warmed = {};
+				drawDistribution(response.classifications, word);
+
+				if (!total) {
+					kwic.className = 'kwic';
+					kwic.innerHTML = '<div class="empty" style="grid-column: 1 / -1; opacity: 1">' +
+						'Nothing in the hooks says &ldquo;' + esc(word) + '&rdquo;.</div>';
+					rows = [];
+					return;
+				}
+
+				draw(list, word);
+			})
+			.fail(function (jqXHR) {
+				if (mine !== token) return;
+				var body = jqXHR.responseJSON;
+				tally.textContent = (body && body.error) ? 'still gathering the hooks…' : 'something went wrong';
+			});
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		kwic  = document.getElementById('kwic');
+		input = document.getElementById('word');
+		tally = document.getElementById('tally');
+		hint  = document.getElementById('hint');
+		dist  = document.getElementById('dist');
+		distSummary = document.getElementById('dist-summary');
+		distRows    = document.getElementById('dist-rows');
+
+		var timer = null;
+		$(input).on('input', function () {
+			clearTimeout(timer);
+			timer = setTimeout(look, 200);
+		});
+
+		$(input).on('keypress', function (e) {
+			if (e.which === 13) { clearTimeout(timer); look(); }
+		});
+
+		// A word takes the click when it is the thing under the pointer; anywhere
+		// else in the row opens the work.
+		$(kwic).on('click', '.before, .word, .after', function (e) {
+			var pivotable = $(e.target).closest('.w');
+			if (pivotable.length) { pivot(pivotable.data('w')); return; }
+
+			reveal(parseInt($(this).data('row'), 10));
+		});
+
+		// Lighting the whole row, not just the cell, is what makes three grid cells
+		// read as one line. Crossing between cells of the same row is not a new
+		// hover, so the highlight does not flicker and the dwell does not restart.
+		$(kwic).on('mouseenter', '.before, .word, .after', function () {
+			var i = parseInt($(this).data('row'), 10);
+			if (i === hoverRow) return;
+
+			leaveRow();
+			hoverRow = i;
+
+			$(kwic).find('.before[data-row="' + i + '"], .word[data-row="' + i + '"], .after[data-row="' + i + '"]')
+				.addClass('row-hot');
+
+			dwell = setTimeout(function () { warm(i); }, DWELL);
+		});
+
+		// One handler on the list rather than one per cell: the pointer has only
+		// really left a row once it is off the rows altogether.
+		$(kwic).on('mouseleave', leaveRow);
+	});
+</script>

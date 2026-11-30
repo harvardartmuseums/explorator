@@ -70,7 +70,7 @@
 	{{#each image.descriptions}}
 	<div class="mb-3">
 		<p class="text-muted small mb-1">{{author}}{{#if method}} &middot; {{method}}{{/if}}</p>
-		<div class="prose clamp">{{text}}</div>
+		<div>{{text}}</div>
 	</div>
 	{{/each}}
 	{{/if}}
@@ -123,7 +123,7 @@
 			{{#each items}}
 			<div class="{{#unless @last}}mb-3 pb-3 border-bottom{{/unless}}">
 				<p class="text-muted small mb-1">{{#if model}}{{model}}{{else}}unknown model{{/if}}</p>
-				<div class="prose clamp">{{body}}</div>
+				<div>{{body}}</div>
 			</div>
 			{{/each}}
 		</div>
@@ -151,8 +151,6 @@
 
 
 </div>
-
-<script src="/javascripts/prose-clamp.js"></script>
 
 <footer class="page-footer grey darken-1 font-small p-3">
 	<div class="container-responsive text-left">

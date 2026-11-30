@@ -1,0 +1,549 @@
+<style>
+	.find { max-width: 980px; }
+
+	.findbox {
+		font-size: 1.15rem;
+		padding: 14px 18px;
+		border: 2px solid #cfd8dc;
+		border-radius: 4px;
+		width: 100%;
+	}
+	.findbox:focus { outline: none; border-color: #3f51b5; }
+
+	.examples { font-size: 0.82rem; }
+	.examples button {
+		background: none;
+		border: 1px solid #cfd8dc;
+		border-radius: 14px;
+		padding: 2px 11px;
+		margin: 0 5px 5px 0;
+		font-size: 0.78rem;
+		color: #455a64;
+		cursor: pointer;
+	}
+	.examples button:hover { border-color: #3f51b5; color: #3f51b5; }
+
+	.modes button, .scopes button {
+		border: 1px solid #cfd8dc;
+		background: #fff;
+		padding: 5px 14px;
+		font-size: 0.84rem;
+		color: #455a64;
+		cursor: pointer;
+	}
+	.modes button:first-child, .scopes button:first-child { border-radius: 3px 0 0 3px; }
+	.modes button:last-child, .scopes button:last-child { border-radius: 0 3px 3px 0; }
+	.modes button + button, .scopes button + button { border-left: none; }
+	.modes button.on { background: #3f51b5; border-color: #3f51b5; color: #fff; }
+	.scopes button.on { background: #37474f; border-color: #37474f; color: #fff; }
+
+	.resulthead { font-size: 1.05rem; font-weight: 600; }
+	.subtle { font-size: 0.82rem; color: #78909c; }
+
+	.hit { display: flex; gap: 18px; padding: 16px 0; border-bottom: 1px solid #eceff1; }
+	.hit-thumb { flex: 0 0 auto; width: 150px; height: 150px; object-fit: contain; background: #fafafa; }
+	.hit-missing {
+		display: flex; align-items: center; justify-content: center;
+		font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: #b0bec5;
+	}
+	.hit-body { flex: 1 1 auto; min-width: 0; }
+	.hit-title { font-size: 1rem; margin-bottom: 2px; }
+	.hit-meta { font-size: 0.84rem; color: #607d8b; }
+
+	/* The description excerpt is the expressive part, so it gets the emphasis the
+	   catalogue line does not. */
+	.in-picture {
+		margin-top: 9px;
+		padding: 9px 12px;
+		background: #f3f6f9;
+		border-left: 3px solid #5c6bc0;
+		font-size: 0.86rem;
+		line-height: 1.5;
+		color: #37474f;
+	}
+	.in-picture .eyebrow {
+		display: block;
+		font-size: 0.64rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #5c6bc0;
+		margin-bottom: 3px;
+	}
+	.in-picture em { font-style: normal; font-weight: 600; background: #ffe082; padding: 0 2px; border-radius: 2px; }
+
+	.matched { font-size: 0.74rem; color: #90a4ae; margin-top: 6px; }
+
+	.more-break {
+		margin: 26px 0 6px;
+		padding-top: 14px;
+		border-top: 2px solid #cfd8dc;
+	}
+	.more-break h5 { font-size: 1rem; margin-bottom: 2px; }
+
+	.empty { padding: 36px 0; }
+
+	@media (max-width: 640px) {
+		.hit { flex-direction: column; gap: 10px; }
+		.hit-thumb { width: 100%; height: 190px; }
+	}
+</style>
+
+<header class="jumbotron grey lighten-4 mb-0">
+	<h1>Search the collection</h1>
+	<p class="lead">Look for something you know, or describe something you would like to see</p>
+</header>
+
+<div class="container find p-4">
+
+	{{#unless deployed}}
+	<div class="alert alert-warning">
+		<h6 class="mb-1">Search is not switched on yet</h6>
+		<p class="subtle mb-0">
+			The interface behind this page is not deployed on either API host, so a query
+			here comes back as the whole collection rather than an answer. It lives on the
+			unmerged <code>search-controls</code> branch of <code>collection-api</code>.
+		</p>
+	</div>
+	{{/unless}}
+
+	<input type="text" id="q" class="findbox" placeholder="An artist, a title, or describe a scene&hellip;" autocomplete="off">
+
+	<div class="examples mt-2 mb-3">
+		<span class="text-muted mr-1">Try</span>
+		<button type="button" class="ex">Rembrandt etching</button>
+		<button type="button" class="ex">a lonely figure in the rain</button>
+		<button type="button" class="ex">blue vase with flowers</button>
+		<button type="button" class="ex">1943.553</button>
+		<button type="button" class="ex">an empty city street at night</button>
+	</div>
+
+	<div class="d-flex flex-wrap align-items-center mb-3" style="gap: 18px;">
+		<div class="modes d-flex">
+			<button type="button" data-mode="find" class="on">Help me find things</button>
+			<button type="button" data-mode="known">I know what I&rsquo;m looking for</button>
+		</div>
+		<div class="scopes d-flex">
+			<button type="button" data-scope="all" class="on">Everything</button>
+			<button type="button" data-scope="catalogue">Catalogue</button>
+			<button type="button" data-scope="picture">In the picture</button>
+		</div>
+		<a href="#" id="refine-toggle" class="subtle">Refine&hellip;</a>
+	</div>
+
+	<div id="refine" class="mb-3 p-3 bg-light border rounded" style="display:none;">
+		<div class="subtle mb-2">Search these parts of the record</div>
+		<div class="d-flex flex-wrap" style="gap: 4px 20px;">
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-identifiers" value="identifiers" checked><label class="custom-control-label" for="g-identifiers">Object number</label></div>
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-people" value="people" checked><label class="custom-control-label" for="g-people">Artist or maker</label></div>
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-titles" value="titles" checked><label class="custom-control-label" for="g-titles">Title</label></div>
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-catalog" value="catalog" checked><label class="custom-control-label" for="g-catalog">Description &amp; classification</label></div>
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-history" value="history" checked><label class="custom-control-label" for="g-history">Provenance &amp; exhibitions</label></div>
+			<div class="custom-control custom-checkbox"><input type="checkbox" class="custom-control-input grp" id="g-ai" value="ai" checked><label class="custom-control-label" for="g-ai">Image descriptions</label></div>
+		</div>
+		<div class="mt-3 d-flex align-items-center" style="gap: 8px;">
+			<label for="sort" class="subtle mb-0">Order by</label>
+			<select id="sort" class="form-control form-control-sm" style="width:auto;">
+				<option value="">Best match</option>
+				<option value="dated">Date</option>
+				<option value="accession">Accession</option>
+				<option value="pageviews">Most viewed</option>
+			</select>
+		</div>
+	</div>
+
+	<div id="status" class="mb-2"></div>
+
+	<div id="loader" style="display:none;" class="subtle py-3">
+		Searching <img src="/images/ajax-loader.gif" height="20">
+	</div>
+
+	<div id="hits"></div>
+	<div id="excerpt-pending" class="subtle py-2" style="display:none;">
+		Looking inside the pictures&hellip;
+	</div>
+	<div id="empty" class="empty" style="display:none;"></div>
+
+	<div id="pager" class="mt-3"></div>
+
+	<p id="ai-note" class="subtle mt-4 mb-0" style="display:none;">
+		&ldquo;In the picture&rdquo; quotes an AI-generated description of the image, not catalogue text
+		written by museum staff. It is what makes a scene searchable, and it can be wrong.
+	</p>
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>
+
+<script id="hit-template" type="text/template">
+	\{{#records}}
+		\{{#if breakBefore}}
+			<div class="more-break">
+				<h5>More to explore</h5>
+				<div class="subtle">These did not match everything you typed, but they are close.</div>
+			</div>
+		\{{/if}}
+		<div class="hit" data-object-id="\{{objectid}}">
+			<a href="/objects/\{{objectid}}">
+				\{{#if thumb}}
+					<img class="hit-thumb" src="\{{thumb}}" alt="\{{title}}" loading="lazy">
+				\{{else}}
+					<div class="hit-thumb hit-missing">no image</div>
+				\{{/if}}
+			</a>
+			<div class="hit-body">
+				<div class="hit-title"><a href="/objects/\{{objectid}}">\{{title}}</a></div>
+				<div class="hit-meta">
+					\{{#if artist}}\{{artist}}\{{/if}}\{{#if dated}} &middot; \{{dated}}\{{/if}}<br>
+					\{{#if classification}}\{{classification}}\{{/if}}\{{#if culture}} &middot; \{{culture}}\{{/if}}
+					&middot; \{{objectnumber}}
+				</div>
+				\{{#if excerpt}}
+					<div class="in-picture">
+						<span class="eyebrow">In the picture</span>
+						\{{{excerpt}}}
+					</div>
+				\{{/if}}
+				\{{#if matchedLabel}}<div class="matched">Matched \{{matchedLabel}}</div>\{{/if}}
+			</div>
+		</div>
+	\{{/records}}
+</script>
+
+<script>
+	var CASCADE_WINDOW = 1000;
+	var PAGE_SIZE = 12;
+	var FIELDS = 'objectid,objectnumber,title,people,dated,classification,culture,primaryimageurl';
+
+	var CATALOGUE = ['identifiers', 'people', 'titles', 'catalog', 'history'];
+	var ALL_GROUPS = CATALOGUE.concat(['ai']);
+	var SCOPES = {all: ALL_GROUPS, catalogue: CATALOGUE, picture: ['ai']};
+
+	var GROUP_WORDS = {
+		identifiers: 'the object number', people: 'the artist', titles: 'the title',
+		catalog: 'the catalogue description', history: 'provenance or exhibitions',
+		ai: 'a description of the image'
+	};
+
+	var mode = 'find';
+	var template = null;
+	var lastInfo = {};
+
+	function esc(value) {
+		return $('<div>').text(value === null || value === undefined ? '' : String(value)).html();
+	}
+
+	/* Excerpts are API HTML through a triple-stache: escape everything, then restore
+	   only the <em> the API uses to mark the matched terms. */
+	function sanitizeEm(html) {
+		return String(html)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			.replace(/&lt;em&gt;/g, '<em>').replace(/&lt;\/em&gt;/g, '</em>');
+	}
+
+	function checkedGroups() {
+		return $('.grp:checked').map(function () { return this.value; }).get();
+	}
+
+	function setGroups(names) {
+		$('.grp').each(function () { $(this).prop('checked', names.indexOf(this.value) >= 0); });
+		syncScopeButtons();
+	}
+
+	/* The scope buttons are presets over the same six checkboxes, so there is one
+	   source of truth rather than two controls that can contradict each other. */
+	function syncScopeButtons() {
+		var current = checkedGroups().slice().sort().join(',');
+		$('.scopes button').each(function () {
+			var preset = SCOPES[$(this).data('scope')].slice().sort().join(',');
+			$(this).toggleClass('on', preset === current);
+		});
+	}
+
+	function buildParams(explain) {
+		var params = new URLSearchParams();
+		params.set('search', $('#q').val().trim());
+
+		var groups = checkedGroups();
+		if (groups.length && groups.length < ALL_GROUPS.length) params.set('searchin', groups.join(','));
+
+		if (mode === 'known') {
+			// Exhaustive and exact: a real total, real pages, and an empty result when
+			// there is nothing, rather than a thousand near-misses.
+			params.set('semanticmode', 'off');
+			params.set('backfill', 'false');
+			params.set('nomatch', 'empty');
+		} else {
+			params.set('precision', '0.3');
+		}
+
+		if ($('#sort').val()) params.set('sort', $('#sort').val());
+
+		params.set('explain', explain);
+		params.set('fields', FIELDS);
+		return params;
+	}
+
+	function pickExcerpt(evidence) {
+		var snippets = ((evidence || {}).excerpts || {})['summaries.text'];
+		if (!snippets || !snippets.length) return null;
+
+		// The API returns up to five snippets in its own order, and the first often
+		// buries its highlight a hundred characters in or covers only one of the
+		// query's terms. Rank them instead: most matched terms wins, and among equals
+		// the one that shows its highlight earliest.
+		var best = snippets[0];
+		var bestScore = -Infinity;
+
+		snippets.forEach(function (snippet) {
+			var hits = (snippet.match(/<em>/g) || []).length;
+			if (!hits) return;
+
+			var score = hits * 1000 - snippet.indexOf('<em>');
+			if (score > bestScore) { bestScore = score; best = snippet; }
+		});
+
+		return sanitizeEm(best);
+	}
+
+	function matchedLabel(groups) {
+		var words = (groups || []).map(function (g) { return GROUP_WORDS[g]; }).filter(Boolean);
+		if (!words.length) return null;
+		if (words.length === 1) return words[0];
+		return words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+	}
+
+	/* Relevance ordering puts every primary match before every suggestion, so the
+	   boundary on page P is just primarytotal counted from the start of the result
+	   stream -- no need for the per-record evidence that explain=records would cost.
+	   An explicit sort overrides that ordering, and then there is no boundary. */
+	function breakIndex(info, pageNumber) {
+		if ($('#sort').val()) return -1;
+		if (info.resultset === 'exhaustive') return -1;
+
+		var primary = info.primarytotal;
+		if (typeof primary !== 'number') return -1;
+
+		return primary - (pageNumber - 1) * PAGE_SIZE;
+	}
+
+	function decorate(records, cut) {
+		records.forEach(function (record, index) {
+			record.breakBefore = (index === cut);
+			record.thumb = record.primaryimageurl
+				? record.primaryimageurl + '/full/400,/0/default.jpg'
+				: null;
+
+			var artist = _.find(record.people || [], {role: 'Artist'}) || (record.people || [])[0];
+			record.artist = artist ? artist.displayname : null;
+		});
+
+		return records;
+	}
+
+	/* Highlighting is the expensive part of this API: explain=records costs roughly
+	   740ms per record because it highlights every catalogue field, including long
+	   ones this page never shows. So the results render from explain=summary first
+	   and the quotes are merged in afterwards. Descriptive queries -- the ones where
+	   the quote IS the answer -- are the cheap ones (~1.3s); the slow ones are name
+	   and title queries, where it adds least. */
+	var excerptToken = 0;
+
+	function fetchExcerpts(pageNumber) {
+		var token = ++excerptToken;
+		var params = buildParams('records');
+		params.set('page', pageNumber);
+		params.set('size', PAGE_SIZE);
+
+		$('#excerpt-pending').show();
+
+		$.getJSON('/objects/search/data?' + params.toString())
+			.done(function (response) {
+				if (token !== excerptToken) return;   // the user moved on
+				paintExcerpts(response.records || []);
+			})
+			.always(function () {
+				if (token === excerptToken) $('#excerpt-pending').hide();
+			});
+	}
+
+	function paintExcerpts(records) {
+		var painted = 0;
+
+		records.forEach(function (record) {
+			var card = $('#hits .hit[data-object-id="' + record.objectid + '"] .hit-body');
+			if (!card.length || card.find('.in-picture').length) return;
+
+			var evidence = record.searchevidence || {};
+			var excerpt = pickExcerpt(evidence);
+			var label = matchedLabel(evidence.fieldGroups);
+
+			if (excerpt) {
+				card.append('<div class="in-picture"><span class="eyebrow">In the picture</span>' +
+					excerpt + '</div>');
+				painted++;
+			}
+			if (label) card.append('<div class="matched">Matched ' + esc(label) + '</div>');
+		});
+
+		if (painted) $('#ai-note').show();
+	}
+
+	function renderStatus(info, shown) {
+		var term = $('#q').val().trim();
+
+		if (info.resultset === 'exhaustive') {
+			// Lexical execution really does know the total, so it is safe to say so.
+			var n = info.totalrecords || 0;
+			$('#status').html('<span class="resulthead">' + n.toLocaleString() +
+				(n === 1 ? ' result' : ' results') + '</span> for &ldquo;' + esc(term) + '&rdquo;');
+			return;
+		}
+
+		// Cascade has no total: primarytotal counts matches only, and the rest of the
+		// window is suggestions. Never add them together into a result count.
+		var primary = info.primarytotal || 0;
+		$('#status').html(primary
+			? '<span class="resulthead">' + primary.toLocaleString() +
+				(primary === 1 ? ' match' : ' matches') + '</span> for &ldquo;' + esc(term) +
+				'&rdquo; <span class="subtle">plus more to explore below</span>'
+			: '<span class="resulthead">No direct matches</span> for &ldquo;' + esc(term) +
+				'&rdquo; <span class="subtle">&mdash; here is what came closest</span>');
+	}
+
+	function renderEmpty() {
+		var term = esc($('#q').val().trim());
+		$('#hits').empty();
+		$('#status').empty();
+		$('#empty').html(
+			'<div class="resulthead mb-1">Nothing matches &ldquo;' + term + '&rdquo;</div>' +
+			'<p class="subtle">You are searching for an exact match. There may be related things.</p>' +
+			'<button type="button" class="btn btn-primary btn-sm" id="try-find">Help me find things instead</button>'
+		).show();
+	}
+
+	function search() {
+		var term = $('#q').val().trim();
+		if (!term) return;
+
+		if (!checkedGroups().length) {
+			$('#hits').empty();
+			$('#status').html('<span class="subtle">Choose at least one part of the record to search.</span>');
+			return;
+		}
+
+		var params = buildParams('summary');
+		window.history.replaceState(null, '', window.location.pathname +
+			'?q=' + encodeURIComponent(term) + '&mode=' + mode + '&in=' + checkedGroups().join(','));
+
+		$('#empty').hide();
+
+		$('#pager').pagination({
+			dataSource: '/objects/search/data?' + params.toString(),
+			locator: 'records',
+			pageSize: PAGE_SIZE,
+			alias: {pageNumber: 'page', pageSize: 'size'},
+
+			totalNumberLocator: function (response) {
+				lastInfo = response.info || {};
+
+				if (lastInfo.resultset === 'exhaustive' || typeof lastInfo.totalrecords === 'number') {
+					return lastInfo.totalrecords || 0;
+				}
+
+				// The API rejects from + size > 1000, so the last reachable page is
+				// floor(1000 / size), not ceil(window / size).
+				var windowCount = Math.min(lastInfo.windowrecords || 0, CASCADE_WINDOW);
+				return Math.min(windowCount, Math.floor(CASCADE_WINDOW / PAGE_SIZE) * PAGE_SIZE);
+			},
+
+			beforePaging: function () {
+				excerptToken++;
+				$('#hits').empty();
+				$('#excerpt-pending').hide();
+				$('#loader').show();
+			},
+
+			callback: function (data, pagination) {
+				$('#loader').hide();
+				$('#ai-note').hide();
+
+				if (!data.length) {
+					excerptToken++;            // cancel any excerpt pass still in flight
+					renderEmpty();
+					return;
+				}
+
+				$('#empty').hide();
+				var records = decorate(data, breakIndex(lastInfo, pagination.pageNumber));
+				$('#hits').html(template({records: records}));
+				renderStatus(lastInfo, records.length);
+
+				fetchExcerpts(pagination.pageNumber);
+			},
+
+			formatAjaxError: function (jqXHR) {
+				$('#loader').hide();
+				var body = jqXHR.responseJSON;
+				$('#status').html('<span class="text-danger">' +
+					esc((body && body.error) || 'Something went wrong with that search.') + '</span>');
+			}
+		});
+	}
+
+	function applyUrl() {
+		var params = new URLSearchParams(window.location.search);
+		if (params.get('q')) $('#q').val(params.get('q'));
+		if (params.get('mode') === 'known') mode = 'known';
+		$('.modes button').each(function () { $(this).toggleClass('on', $(this).data('mode') === mode); });
+		if (params.get('in')) setGroups(params.get('in').split(','));
+		return !!(params.get('q') || '').trim();
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		template = Handlebars.compile($('#hit-template').html());
+
+		$('#q').on('keypress', function (e) { if (e.which === 13) search(); });
+
+		$('.ex').on('click', function () {
+			$('#q').val($(this).text());
+			search();
+		});
+
+		$('.modes button').on('click', function () {
+			mode = $(this).data('mode');
+			$('.modes button').removeClass('on');
+			$(this).addClass('on');
+			search();
+		});
+
+		$('.scopes button').on('click', function () {
+			setGroups(SCOPES[$(this).data('scope')]);
+			search();
+		});
+
+		$('.grp').on('change', function () {
+			syncScopeButtons();
+			search();
+		});
+
+		$('#sort').on('change', search);
+
+		$('#refine-toggle').on('click', function (e) {
+			e.preventDefault();
+			$('#refine').toggle();
+		});
+
+		$(document).on('click', '#try-find', function () {
+			mode = 'find';
+			$('.modes button').each(function () { $(this).toggleClass('on', $(this).data('mode') === 'find'); });
+			$('#empty').hide();
+			search();
+		});
+
+		syncScopeButtons();
+		if (applyUrl()) search();
+	});
+</script>

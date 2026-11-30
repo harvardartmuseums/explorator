@@ -1,7 +1,4 @@
 var router = require("express-promise-router")();
-const ham  = require('@harvardartmuseums/ham');
-
-let HAM = new ham(process.env.apikey);
 
 /* GET the main image page. */
 router.get('/', function(req, res, next) {

@@ -15,7 +15,7 @@
     }
 
     /* Keep the cards on a shared baseline when titles differ wildly in
-       length. (.prose clamping lives in the shared stylesheet.) */
+       length. */
     .similar-title {
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -28,6 +28,30 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
+
+    /* Discovery hooks, in the same three colours the hook pages use. A rule down
+       the side rather than a box: three of these stack without becoming furniture. */
+    .hook {
+        padding: 6px 0 6px 13px;
+        border-left: 3px solid transparent;
+    }
+    .hook + .hook { margin-top: 3px; }
+
+    .hook-kind {
+        display: block;
+        font-size: 0.62rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        margin-bottom: 1px;
+    }
+    .hook-text { font-size: 1.05rem; line-height: 1.45; color: #263238; }
+
+    .hook-concrete { border-left-color: #2a78d6; }
+    .hook-concrete .hook-kind { color: #2a78d6; }
+    .hook-interpretive { border-left-color: #eb6834; }
+    .hook-interpretive .hook-kind { color: #eb6834; }
+    .hook-mixed { border-left-color: #1baf7a; }
+    .hook-mixed .hook-kind { color: #1baf7a; }
 </style>
 
 <header class="jumbotron grey lighten-4">
@@ -125,13 +149,26 @@
     <div class="pb-3">{{{object.labeltext}}}</div>
     {{/if}}
 
+    {{#if hooks}}
+    <h3>Discovery Hooks</h3>
+    <div class="pb-3">
+        {{#if hooksmeta}}<p class="text-muted small mb-2">{{hooksmeta}}</p>{{/if}}
+        {{#each hooks}}
+        <div class="hook hook-{{key}}">
+            <span class="hook-kind" title="{{description}}">{{label}}</span>
+            <div class="hook-text">{{text}}</div>
+        </div>
+        {{/each}}
+    </div>
+    {{/if}}
+
     {{#if summaries}}
-    <h3>Summary <span class="badge badge-pill badge-warning p-2 align-middle" style="font-size: 0.5em;">STAGING</span></h3>
+    <h3>Summary</h3>
     <div class="pb-3">
         {{#each summaries}}
         <div class="mb-3">
             <p class="text-muted small mb-1">{{author}}{{#if method}} &middot; {{method}}{{/if}}</p>
-            <div class="prose clamp">{{text}}</div>
+            <div>{{text}}</div>
         </div>
         {{/each}}
     </div>
@@ -174,7 +211,7 @@
     {{#if similar}}
     <hr>
 
-    <h3>Similar objects <span class="badge badge-pill badge-warning p-2 align-middle" style="font-size: 0.5em;">STAGING</span></h3>
+    <h3>Similar objects</h3>
     {{#if multipleSimilarityGroups}}
     <p class="text-muted">Each group is a different way of measuring similarity, so the scores are on their own scales and are not comparable between groups.</p>
     {{/if}}

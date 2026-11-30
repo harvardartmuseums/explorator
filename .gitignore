@@ -103,4 +103,9 @@ dist
 # TernJS port file
 .tern-port
 
-.ds_store
+# macOS. Spelled as macOS spells it: on a case-sensitive checkout a lowercase
+# pattern does not match, and the file ends up committed and publicly served.
+.DS_Store
+
+# Local Claude Code permissions
+.claude/settings.local.json

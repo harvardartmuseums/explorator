@@ -1,0 +1,1266 @@
+<style>
+	.harness label.ctl { font-size: 0.75rem; font-weight: 700; text-transform: lowercase; margin-bottom: 2px; }
+	.harness .form-control-sm { font-size: 0.8rem; }
+	.harness .note { font-size: 0.75rem; }
+
+	.chip {
+		display: inline-block;
+		font-size: 0.7rem;
+		line-height: 1.4;
+		padding: 1px 7px;
+		margin: 0 3px 3px 0;
+		border-radius: 10px;
+		background-color: #eceff1;
+		color: #37474f;
+	}
+	.chip.lex { background-color: #e8eaf6; color: #283593; }
+	.chip.sem { background-color: #e0f2f1; color: #00695c; }
+
+	.excerpt { font-size: 0.78rem; margin-bottom: 4px; }
+	.excerpt em {
+		font-style: normal;
+		font-weight: bold;
+		background-color: #ffe082;
+		padding: 1px 3px;
+		border-radius: 3px;
+	}
+
+	.panel pre { font-size: 0.72rem; max-height: 320px; overflow: auto; margin-bottom: 0; }
+	.panel table { font-size: 0.78rem; }
+	.panel table td, .panel table th { padding: .3rem .5rem; }
+	.panel .scope { font-size: 0.7rem; color: #78909c; }
+
+	.boundary {
+		border-top: 2px dashed #ff8f00;
+		margin: 14px 0 10px 0;
+		padding-top: 6px;
+		font-size: 0.78rem;
+		color: #e65100;
+	}
+
+	.fusion-row { display: flex; align-items: center; font-size: 0.75rem; padding: 1px 0; }
+	.fusion-row.active { background-color: #fff8e1; }
+	.fusion-rank { width: 34px; text-align: right; color: #90a4ae; padding-right: 6px; }
+	.fusion-label { width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+	.fusion-track { flex: 1; display: flex; height: 13px; background-color: #f5f5f5; border-radius: 2px; overflow: hidden; }
+	.fusion-lex { background-color: #3f51b5; }
+	.fusion-sem { background-color: #009688; }
+	.fusion-value { width: 86px; text-align: right; color: #607d8b; font-variant-numeric: tabular-nums; }
+	.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+
+	.result-card.active { box-shadow: 0 0 0 2px #ffc107; }
+
+	/* One result per row: the image sits beside its evidence rather than above it,
+	   so an AI excerpt can be read against the picture it describes. */
+	.result-card { flex-direction: row; }
+	.thumb-link { flex: 0 0 auto; display: block; border-right: 1px solid #eee; }
+	.thumb {
+		display: block;
+		width: 220px;
+		height: 220px;
+		/* contain, never cover: a cropped artwork cannot be judged against the query. */
+		object-fit: contain;
+		background-color: #fafafa;
+	}
+	.result-card .card-body { flex: 1 1 auto; min-width: 0; }
+	.thumb-missing {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.7rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #b0bec5;
+	}
+
+	#compare-wrap { display: flex; gap: 18px; }
+	.compare-col { width: 100%; min-width: 0; }
+	.comparing .compare-col { width: 50%; }
+	.compare-head {
+		font-size: 0.78rem;
+		padding: 6px 10px;
+		margin: 0 8px 10px 8px;
+		border-radius: 3px;
+		background-color: #eceff1;
+	}
+
+	.result-col { width: 100%; padding: 0 8px; margin-bottom: 12px; }
+	#results.size-s .thumb, #results-keyword.size-s .thumb { width: 120px; height: 120px; }
+	#results.size-m .thumb, #results-keyword.size-m .thumb { width: 220px; height: 220px; }
+	#results.size-l .thumb, #results-keyword.size-l .thumb { width: 340px; height: 340px; }
+
+	@media (max-width: 700px) {
+		.result-card { flex-direction: column; }
+		.thumb-link { border-right: none; border-bottom: 1px solid #eee; }
+		#results .thumb, #results-keyword .thumb { width: 100%; height: 200px; }
+	}
+</style>
+
+<header class="jumbotron grey lighten-4 mb-0">
+	<h1>Search Harness</h1>
+	<p class="lead">The <code>search</code> interface on the objects endpoint</p>
+</header>
+
+<div class="container-fluid p-4 harness">
+
+	{{#unless deployed}}
+	<div class="alert alert-warning">
+		<h6 class="mb-1">This interface is not deployed</h6>
+		<p class="note mb-0">
+			Neither production nor staging lists a <code>search</code> block for the objects
+			endpoint, and <code>/object?search=&hellip;</code> is silently ignored &mdash; every
+			query comes back as the whole collection with no evidence attached. The interface
+			lives on the unmerged <code>search-controls</code> branch of <code>collection-api</code>.
+			The controls below are left live so the harness is ready the day it ships.
+		</p>
+	</div>
+	{{/unless}}
+
+	<div class="card mb-3">
+		<div class="card-body py-3">
+
+			<div class="form-row align-items-end">
+				<div class="col-lg-5 mb-2">
+					<label class="ctl d-block" for="search-text">search
+						<span class="text-muted font-weight-normal">plain text &mdash; no Lucene operators, no wildcards</span>
+					</label>
+					<input type="text" id="search-text" class="form-control" maxlength="1200" placeholder="an empty city street at night">
+					<small id="search-length" class="note text-muted"></small>
+				</div>
+				<div class="col-auto mb-2">
+					<label class="ctl d-block" for="explain">explain</label>
+					<select id="explain" class="form-control form-control-sm">
+						<option value="none">none</option>
+						<option value="summary" selected>summary</option>
+						<option value="records">records</option>
+						<option value="technical">technical</option>
+					</select>
+				</div>
+				<div class="col-auto mb-2">
+					<label class="ctl d-block" for="sort">sort</label>
+					<select id="sort" class="form-control form-control-sm">
+						<option value="">relevance</option>
+						{{#each sorts}}<option value="{{this}}">{{this}}</option>{{/each}}
+					</select>
+				</div>
+				<div class="col-auto mb-2">
+					<label class="ctl d-block" for="ui-size">page size</label>
+					<select id="ui-size" class="form-control form-control-sm">
+						<option>10</option>
+						<option selected>20</option>
+						<option>50</option>
+						<option>100</option>
+					</select>
+				</div>
+				<div class="col-auto mb-2">
+					<button type="button" class="btn btn-primary" id="search-button">Search</button>
+					<button type="button" class="btn btn-outline-secondary" id="reset-button">Reset</button>
+					<button type="button" class="btn btn-outline-secondary" id="copy-link-button">Copy link</button>
+					{{#unless deployed}}<span class="badge badge-pill badge-warning p-2 ml-2">NOT DEPLOYED</span>{{/unless}}
+				</div>
+			</div>
+
+			<div class="form-row align-items-center border-top pt-2 mt-1">
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="precision-enabled">
+						<label class="custom-control-label ctl" for="precision-enabled">send precision</label>
+					</div>
+				</div>
+				<div class="col-md-3">
+					<input type="range" id="precision" class="custom-range" min="0" max="1" step="0.05" value="{{precisiondefault}}" disabled>
+				</div>
+				<div class="col-auto"><code id="precision-value">not sent</code></div>
+				<div class="col-auto">
+					<div class="btn-group btn-group-sm">
+						<button type="button" class="btn btn-outline-secondary preset" data-value="0">broad</button>
+						<button type="button" class="btn btn-outline-secondary preset" data-value="0.5">balanced</button>
+						<button type="button" class="btn btn-outline-secondary preset" data-value="1">strict</button>
+					</div>
+				</div>
+				<div class="col">
+					<small class="note text-muted">A preference, not a relevance probability. Tightening it does not make successive top-ten lists nested subsets. It also sets the defaults for the controls below.</small>
+				</div>
+			</div>
+
+			<div class="form-row border-top pt-2 mt-2">
+				<div class="col-auto mb-1">
+					<label class="ctl d-block" for="aitext">aitext</label>
+					<select id="aitext" class="form-control form-control-sm tristate">
+						<option value="">(default)</option>
+						<option value="true">true</option>
+						<option value="false">false</option>
+					</select>
+				</div>
+				<div class="col-auto mb-1">
+					<label class="ctl d-block" for="semanticmode">semanticmode</label>
+					<select id="semanticmode" class="form-control form-control-sm tristate">
+						<option value="">(default)</option>
+						<option value="off">off</option>
+						<option value="rerank">rerank</option>
+						<option value="expand">expand</option>
+					</select>
+				</div>
+				<div class="col-auto mb-1">
+					<label class="ctl d-block" for="match">match</label>
+					<select id="match" class="form-control form-control-sm tristate">
+						<option value="">(default)</option>
+						<option value="all">all</option>
+						<option value="any">any</option>
+					</select>
+				</div>
+				<div class="col-auto mb-1">
+					<label class="ctl d-block" for="backfill">backfill</label>
+					<select id="backfill" class="form-control form-control-sm tristate">
+						<option value="">(default)</option>
+						<option value="true">true</option>
+						<option value="false">false</option>
+					</select>
+				</div>
+				<div class="col-auto mb-1">
+					<label class="ctl d-block" for="nomatch">nomatch</label>
+					<select id="nomatch" class="form-control form-control-sm tristate">
+						<option value="">(default)</option>
+						<option value="closest">closest</option>
+						<option value="empty">empty</option>
+					</select>
+				</div>
+				<div class="col-auto mb-1 align-self-end">
+					<button type="button" class="btn btn-sm btn-outline-secondary" id="force-lexical">Force lexical</button>
+					<button type="button" class="btn btn-sm btn-outline-secondary" id="clear-overrides">Clear overrides</button>
+				</div>
+				<div class="col align-self-end mb-1">
+					<small class="note text-muted"><code>(default)</code> omits the parameter entirely. Sending a value that equals the default is not the same thing &mdash; it registers as an override.</small>
+				</div>
+			</div>
+
+			<div class="form-row border-top pt-2 mt-2 align-items-center">
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="searchin-all" checked>
+						<label class="custom-control-label ctl" for="searchin-all">searchin: all groups
+							<span class="text-muted font-weight-normal">(omits the parameter)</span>
+						</label>
+					</div>
+				</div>
+				{{#each fieldgroups}}
+				<div class="col-auto" title="{{fields}}">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input searchin-group" id="group-{{name}}" value="{{name}}" checked disabled>
+						<label class="custom-control-label note" for="group-{{name}}">{{label}}</label>
+					</div>
+				</div>
+				{{/each}}
+			</div>
+
+			<div class="form-row border-top pt-2 mt-2 align-items-center">
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="ui-all-fields">
+						<label class="custom-control-label note" for="ui-all-fields">All fields <span class="text-muted">(3x payload)</span></label>
+					</div>
+				</div>
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="ui-compare">
+						<label class="custom-control-label note" for="ui-compare">Compare with <code>keyword</code></label>
+					</div>
+				</div>
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="ui-raw">
+						<label class="custom-control-label note" for="ui-raw">Raw response</label>
+					</div>
+				</div>
+				<div class="col-auto">
+					<div class="custom-control custom-checkbox">
+						<input type="checkbox" class="custom-control-input" id="ui-allow">
+						<label class="custom-control-label note" for="ui-allow">Allow invalid requests</label>
+					</div>
+				</div>
+				<div class="col-auto">
+					<label class="ctl d-inline mr-1" for="ui-image">images</label>
+					<select id="ui-image" class="form-control form-control-sm d-inline-block" style="width: auto;">
+						<option value="s">small</option>
+						<option value="m" selected>medium</option>
+						<option value="l">large</option>
+					</select>
+				</div>
+				<div class="col-auto">
+					<label class="ctl d-inline mr-1" for="ui-scale">chart scale</label>
+					<select id="ui-scale" class="form-control form-control-sm d-inline-block" style="width: auto;">
+						<option value="page">page max</option>
+						<option value="ceiling">theoretical max</option>
+					</select>
+				</div>
+			</div>
+
+			<div id="guard" class="text-danger note mt-2" style="display:none;"></div>
+		</div>
+	</div>
+
+	<div class="mb-3">
+		<small class="text-muted font-weight-bold">API request</small>
+		<pre class="bg-light border rounded p-2 mb-0" style="font-size: 0.75rem; word-break: break-all; white-space: pre-wrap;"><code id="request-url"></code></pre>
+	</div>
+
+	<div id="error-panel" class="alert alert-danger" style="display:none;">
+		<h6 class="mb-1"><span class="badge badge-danger" id="error-status"></span> <span id="error-message"></span></h6>
+		<details>
+			<summary class="note">Raw response</summary>
+			<pre class="mt-2" style="font-size: 0.72rem; max-height: 240px; overflow: auto;"><code id="error-raw"></code></pre>
+		</details>
+	</div>
+
+	<div id="warnings-panel" class="mb-3"></div>
+
+	<div id="outcome" class="mb-3"></div>
+
+	<div id="explain-panels" class="mb-3"></div>
+
+	<div id="fusion-panel" class="card mb-3" style="display:none;">
+		<div class="card-body py-3">
+			<h6 class="mb-1">Fusion contributions on this page</h6>
+			<p class="note text-muted mb-2">
+				<span class="swatch fusion-lex"></span>lexical
+				<span class="swatch fusion-sem ml-3"></span>semantic
+				<span class="ml-3" id="fusion-scale-note"></span>
+			</p>
+			<div id="fusion-chart"></div>
+			<p class="note text-muted mt-2 mb-0" id="fusion-caption"></p>
+		</div>
+	</div>
+
+	<div id="compare-strip" class="card mb-3" style="display:none;"><div class="card-body py-2 px-3"></div></div>
+
+	<div id="paginator"></div>
+	<div id="reachable-note" class="note text-muted mb-2"></div>
+
+	<div id="loader" style="display:none;">
+		Searching objects <img src="/images/ajax-loader.gif" height="25">
+	</div>
+
+	<div id="compare-wrap">
+		<div class="compare-col">
+			<div id="search-head" class="compare-head" style="display:none;"></div>
+			<div id="results" class="row size-m"></div>
+		</div>
+		<div class="compare-col" id="keyword-col" style="display:none;">
+			<div id="keyword-head" class="compare-head"></div>
+			<div id="results-keyword" class="row size-m"></div>
+		</div>
+	</div>
+
+	<div id="raw-panel" class="mt-4" style="display:none;">
+		<small class="text-muted font-weight-bold">Raw API response</small>
+		<pre class="bg-light border rounded p-2" style="font-size: 0.72rem; max-height: 500px; overflow: auto;"><code id="raw-content"></code></pre>
+	</div>
+</div>
+
+<footer class="page-footer grey darken-1 font-small p-3">
+	<div class="container-responsive text-left">
+		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
+	</div>
+</footer>
+
+<script id="result-template" type="text/template">
+	\{{#records}}
+		\{{#if boundaryBefore}}
+			<div class="col-12 boundary">
+				Suggestions begin below &mdash; these did not satisfy the primary query.
+				<span class="text-muted">The boundary is where it falls on this page.</span>
+			</div>
+		\{{/if}}
+		<div class="result-col" data-object-id="\{{objectid}}">
+			<div class="card h-100 result-card">
+				<a href="/objects/\{{objectid}}" class="thumb-link">
+					\{{#if thumb}}
+						<img src="\{{thumb}}" class="thumb" alt="\{{title}}" loading="lazy">
+					\{{else}}
+						<div class="thumb thumb-missing">no image</div>
+					\{{/if}}
+				</a>
+				<div class="card-body p-3">
+					<div>
+						\{{#if evidence}}<span class="badge \{{evidence.kindClass}} mb-1">\{{evidence.kind}}</span>\{{/if}}
+						<h6 class="mb-1" style="font-size:0.9rem;">
+							<a href="/objects/\{{objectid}}">\{{title}}</a>
+						</h6>
+						<div class="note text-muted">
+							\{{#if artist}}\{{artist}}<br>\{{/if}}
+							\{{#if dated}}\{{dated}} &middot; \{{/if}}\{{objectnumber}}<br>
+							\{{#if classification}}\{{classification}}\{{/if}}\{{#if culture}} &middot; \{{culture}}\{{/if}}
+						</div>
+					</div>
+
+					\{{#if matchedinList.length}}
+						<div class="mt-2 ev-detail">
+							<span class="note text-muted">matched in</span><br>
+							\{{#matchedinList}}<span class="chip">\{{this}}</span>\{{/matchedinList}}
+						</div>
+					\{{/if}}
+
+					\{{#if evidence}}
+						<div class="mt-2 pt-2 border-top ev-detail">
+							<div class="note text-muted mb-1">
+								retrieved by \{{#evidence.retrievedBy}}<span class="chip">\{{this}}</span>\{{/evidence.retrievedBy}}
+								\{{#if evidence.ranks}}<br>ranks \{{evidence.ranks}}\{{/if}}
+							</div>
+							\{{#if evidence.hasFusion}}
+								<div class="note mb-1">
+									<span class="chip lex">lexical \{{evidence.lexical}}</span>
+									<span class="chip sem">semantic \{{evidence.semantic}}</span>
+								</div>
+							\{{/if}}
+							\{{#if evidence.fieldGroups.length}}
+								<div class="note text-muted mb-1">field groups \{{#evidence.fieldGroups}}<span class="chip">\{{this}}</span>\{{/evidence.fieldGroups}}</div>
+							\{{/if}}
+							\{{#evidence.excerptGroups}}
+								<div class="excerpt">
+									<strong class="text-muted">\{{field}}</strong>
+									\{{#snippets}}<div>\{{{this}}}</div>\{{/snippets}}
+									\{{#if more}}<div class="text-muted">+\{{more}} more</div>\{{/if}}
+								</div>
+							\{{/evidence.excerptGroups}}
+							\{{#if evidence.note}}<div class="note text-muted font-italic mt-1">\{{evidence.note}}</div>\{{/if}}
+						</div>
+					\{{/if}}
+				</div>
+			</div>
+		</div>
+	\{{/records}}
+</script>
+
+<script>
+	var STAGING_URL = '{{stagingurl}}';
+	var CASCADE_WINDOW = 1000;
+	var SLIM_FIELDS = 'objectid,objectnumber,title,people,dated,classification,culture,primaryimageurl';
+	/* IIIF width per display size, so a large grid is not served small blurry
+	   derivatives and a small one is not served megabytes it cannot show. */
+	var IMAGE_SIZES = {s: 250, m: 500, l: 700};
+	var TRISTATE = ['aitext', 'semanticmode', 'match', 'backfill', 'nomatch'];
+	var CONTROL_ORDER = ['precision', 'aitext', 'searchin', 'semanticmode', 'match', 'backfill', 'nomatch', 'explain'];
+	var DERIVED = [
+		['candidateLimit', 'candidate limit'],
+		['relatedTermCoverage', 'related term coverage'],
+		['fuzziness', 'fuzziness'],
+		['summaryBoost', 'summary boost'],
+		['semanticWeight', 'semantic weight'],
+		['version', 'policy version']
+	];
+
+	var pageSize = 20;
+	var lastResponse = null;
+	var lastRecords = [];
+	var resultTemplate = null;
+
+	function esc(value) {
+		return $('<div>').text(value === null || value === undefined ? '' : String(value)).html();
+	}
+
+	/* Excerpts and highlights are API HTML going through a triple-stache, so escape
+	   everything and then put back only the <em> the API uses for term highlights. */
+	function sanitizeEm(html) {
+		return String(html)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			.replace(/&lt;em&gt;/g, '<em>').replace(/&lt;\/em&gt;/g, '</em>');
+	}
+
+	function num(value) {
+		return typeof value === 'number' ? value.toLocaleString() : esc(value);
+	}
+
+	function badge(text, cls) {
+		return text ? '<span class="badge ' + cls + ' mr-1 p-2">' + esc(text) + '</span>' : '';
+	}
+
+	function card(title, body) {
+		return '<div class="card mb-2 panel"><div class="card-body py-2 px-3">' +
+			'<h6 class="mb-2">' + esc(title) + '</h6>' + body + '</div></div>';
+	}
+
+	/* A count is not just a number: relation says whether it is exact, a floor, or
+	   not knowable. Rendering "unavailable" as 0 would claim the semantic corpus
+	   matched nothing, which is a different statement. */
+	function renderMatches(matches) {
+		if (!matches) return '&mdash;';
+		if (matches.relation === 'unavailable' || matches.value === null) {
+			return '<span class="text-muted font-italic">unavailable</span>';
+		}
+		if (matches.relation === 'gte') return '&ge; ' + num(matches.value);
+		return num(matches.value);
+	}
+
+	function checkedGroups() {
+		return $('.searchin-group:checked').map(function () { return this.value; }).get();
+	}
+
+	function allowInvalid() {
+		return $('#ui-allow').is(':checked');
+	}
+
+	function showGuard(message) {
+		$('#guard').text(message).show();
+	}
+
+	/* size and page are deliberately absent: paginationjs appends them through its
+	   alias, and sending them here too would produce size=20&size=50. */
+	function buildSearchParams() {
+		var params = new URLSearchParams();
+		params.set('search', $('#search-text').val().trim());
+
+		if ($('#precision-enabled').is(':checked')) {
+			params.set('precision', $('#precision').val());
+		}
+
+		TRISTATE.forEach(function (name) {
+			var value = $('#' + name).val();
+			if (value !== '') params.set(name, value);   // "" means omit the parameter
+		});
+
+		if (!$('#searchin-all').is(':checked')) {
+			params.set('searchin', checkedGroups().join(','));
+		}
+
+		if ($('#sort').val()) params.set('sort', $('#sort').val());
+		params.set('explain', $('#explain').val());
+
+		if (!$('#ui-all-fields').is(':checked')) params.set('fields', SLIM_FIELDS);
+
+		return params;
+	}
+
+	/* API parameters are unprefixed, harness-only ones carry ui_, so a shared link
+	   shows at a glance which half is which. */
+	function buildPageUrl() {
+		var params = buildSearchParams();
+		params.delete('fields');
+		params.set('ui_size', pageSize);
+		params.set('ui_scale', $('#ui-scale').val());
+		params.set('ui_image', $('#ui-image').val());
+		if (comparing()) params.set('ui_compare', '1');
+		if ($('#ui-all-fields').is(':checked')) params.set('ui_allfields', '1');
+		if ($('#ui-raw').is(':checked')) params.set('ui_raw', '1');
+		if (allowInvalid()) params.set('ui_allow', '1');
+		return params.toString();
+	}
+
+	function applyStateFromUrl() {
+		var params = new URLSearchParams(window.location.search);
+		if (!params.toString()) return false;
+
+		$('#search-text').val(params.get('search') || '');
+
+		if (params.has('precision')) {
+			$('#precision-enabled').prop('checked', true);
+			$('#precision').prop('disabled', false).val(params.get('precision'));
+		}
+
+		// Absent leaves the select at "(default)"; present selects the value. That
+		// distinction is the whole subject of this page, so it has to survive a reload.
+		TRISTATE.forEach(function (name) {
+			$('#' + name).val(params.has(name) ? params.get(name) : '');
+		});
+
+		if (params.has('searchin')) {
+			var groups = params.get('searchin').split(',');
+			$('#searchin-all').prop('checked', false);
+			$('.searchin-group').prop('disabled', false).each(function () {
+				$(this).prop('checked', groups.indexOf(this.value) >= 0);
+			});
+		}
+
+		if (params.has('sort')) $('#sort').val(params.get('sort'));
+		if (params.has('explain')) $('#explain').val(params.get('explain'));
+		if (params.has('ui_size')) {
+			pageSize = parseInt(params.get('ui_size'), 10) || 20;
+			$('#ui-size').val(pageSize);
+		}
+		if (params.has('ui_scale')) $('#ui-scale').val(params.get('ui_scale'));
+		if (params.has('ui_image')) $('#ui-image').val(params.get('ui_image'));
+		$('#ui-compare').prop('checked', params.get('ui_compare') === '1');
+		$('#ui-all-fields').prop('checked', params.get('ui_allfields') === '1');
+		$('#ui-raw').prop('checked', params.get('ui_raw') === '1');
+		$('#ui-allow').prop('checked', params.get('ui_allow') === '1');
+
+		updatePrecisionReadout();
+		updateLength();
+		return !!(params.get('search') || '').trim();
+	}
+
+	function clearPanels() {
+		$('#outcome').empty();
+		$('#warnings-panel').empty();
+		$('#explain-panels').empty();
+		$('#reachable-note').empty();
+		$('#fusion-panel').hide();
+		$('#raw-panel').hide();
+	}
+
+	function showError(status, message, raw) {
+		$('#loader').hide();
+		$('#results').empty();
+		clearPanels();   // stale panels beside an error read as if the error applied to them
+
+		$('#error-status').text('HTTP ' + status);
+		$('#error-message').text(message);
+		$('#error-raw').text(raw || '');
+		$('#error-panel').show();
+	}
+
+	function renderOutcome(info) {
+		var effective = (info.search && info.search.effective) || {};
+		var parts = [
+			badge(info.execution, 'badge-dark'),
+			badge(info.resultset, 'badge-secondary'),
+			badge(info.matchquality, {
+				primary: 'badge-success', mixed: 'badge-info',
+				suggestion: 'badge-warning', none: 'badge-light border'
+			}[info.matchquality] || 'badge-light border'),
+			badge(effective.interpretation, 'badge-light border')
+		];
+
+		var counts = [];
+		if (typeof info.primarytotal === 'number') {
+			// Never "results": primarytotal counts primary matches only, and is not a
+			// total for suggestions or a promise that they all fit in the window.
+			counts.push('<strong>' + num(info.primarytotal) + '</strong> primary match' +
+				(info.primarytotal === 1 ? '' : 'es'));
+		}
+		if (info.resultset === 'window') {
+			counts.push('bounded window of up to <strong>' + num(info.windowrecords) + '</strong> candidates');
+		} else if (typeof info.totalrecords === 'number') {
+			counts.push('<strong>' + num(info.totalrecords) + '</strong> exhaustive, ' + num(info.pages) + ' pages');
+		}
+		if (info.responsetime) counts.push('<span class="text-muted">' + esc(info.responsetime) + '</span>');
+
+		var headline = '';
+		if (info.primarytotal === 0 && info.matchquality && info.matchquality !== 'none') {
+			headline = '<div class="note text-muted">0 primary matches &mdash; showing closest suggestions.</div>';
+		}
+
+		$('#outcome').html(parts.join('') + '<span class="ml-2">' + counts.join(' &middot; ') + '</span>' + headline);
+	}
+
+	/* Warnings arrive at every explain level, including none, so they render off info
+	   alone rather than waiting for info.search. */
+	function renderWarnings(warnings) {
+		if (!warnings || !warnings.length) return;
+
+		$('#warnings-panel').html(warnings.map(function (w) {
+			return '<div class="alert alert-warning py-2 mb-2">' +
+				'<strong>' + esc(w.code) + '</strong>' +
+				(w.parameter ? ' <span class="chip">' + esc(w.parameter) + '</span>' : '') +
+				'<div class="note mt-1">' + esc(w.message) + '</div></div>';
+		}).join(''));
+	}
+
+	function renderControlsPanel(search) {
+		var requested = search.requested || {};
+		var effective = search.effective || {};
+		var overrides = effective.overrides || [];
+
+		var rows = CONTROL_ORDER.map(function (name) {
+			var value = effective[name];
+			if (Array.isArray(value)) value = value.join(', ');
+
+			var isOverride = overrides.indexOf(name) >= 0;
+			return '<tr><td><code>' + esc(name) + '</code></td>' +
+				'<td class="text-muted">' + (name in requested ? esc(requested[name]) : '<em>not sent</em>') + '</td>' +
+				'<td>' + esc(value) + '</td>' +
+				'<td>' + (isOverride
+					? '<span class="badge badge-primary">override</span>'
+					: '<span class="badge badge-light border">default</span>') + '</td></tr>';
+		}).join('');
+
+		var derived = DERIVED.map(function (pair) {
+			return '<tr><td><code>' + esc(pair[1]) + '</code></td><td>' + esc(effective[pair[0]]) + '</td></tr>';
+		}).join('');
+
+		var notes = [].concat(effective.notes || [], effective.warnings || []).map(function (note) {
+			return '<div class="note text-muted font-italic">' + esc(note) + '</div>';
+		}).join('');
+
+		var reason = search.execution && search.execution.reason
+			? '<p class="note mb-2">Execution is <strong>' + esc(search.execution.mode) + '</strong> (' +
+				esc(search.execution.resultset) + ') because ' + esc(search.execution.reason) + '.</p>'
+			: '';
+
+		return card('Controls', reason +
+			'<table class="table table-sm table-borderless mb-2"><thead><tr>' +
+			'<th>Control</th><th>Requested</th><th>Effective</th><th>Source</th></tr></thead><tbody>' +
+			rows + '</tbody></table>' + notes +
+			'<h6 class="mt-3 mb-1 note text-muted">Derived by the engine &mdash; not controls</h6>' +
+			'<table class="table table-sm table-borderless mb-0"><tbody>' + derived + '</tbody></table>');
+	}
+
+	function renderStagesPanel(search, level) {
+		var stages = search.stages || [];
+
+		var rows = stages.map(function (stage) {
+			// Stage names are not fixed: accession searches answer with "identifier"
+			// in place of "primary", so render whatever arrives.
+			var skipped = stage.status === 'skipped';
+			var query = (level === 'technical' && stage.query)
+				? '<tr><td colspan="5" class="pt-0"><details><summary class="note text-muted">query</summary>' +
+					'<pre class="mt-1"><code>' + esc(JSON.stringify(stage.query, null, 2)) + '</code></pre></details></td></tr>'
+				: '';
+
+			return '<tr>' +
+				'<td><code>' + esc(stage.name) + '</code></td>' +
+				'<td>' + badge(stage.status, skipped ? 'badge-light border' : 'badge-success') +
+					(skipped ? '<div class="note text-muted">' + esc(stage.reason) + '</div>' : '') + '</td>' +
+				'<td>' + (skipped ? '&mdash;' : num(stage.returned)) + '</td>' +
+				'<td>' + (skipped ? '&mdash;' : renderMatches(stage.matches)) +
+					'<div class="scope">' + esc(stage.countScope || '') + '</div></td>' +
+				'<td>' + (stage.candidateLimitReached
+					? '<span class="badge badge-warning">limit reached</span>' : '') + '</td>' +
+				'</tr>' + query;
+		}).join('');
+
+		return card('Stages',
+			'<p class="note text-muted mb-2">Stage counts overlap and describe different scopes. They are not a removal funnel and must not be subtracted or added together. Reaching a candidate limit means the count is a ceiling, not an exhausted set.</p>' +
+			'<table class="table table-sm mb-0"><thead><tr><th>Stage</th><th>Status</th><th>Returned</th><th>Matches</th><th></th></tr></thead><tbody>' +
+			rows + '</tbody></table>');
+	}
+
+	function renderCountsPanel(search) {
+		var counts = search.counts || {};
+
+		var rows = Object.keys(counts).filter(function (key) {
+			return counts[key] && typeof counts[key] === 'object';
+		}).map(function (key) {
+			var entry = counts[key];
+			return '<tr><td><code>' + esc(key) + '</code></td>' +
+				'<td>' + renderMatches(entry) + '</td>' +
+				'<td class="scope">' + esc(entry.scope || '') + '</td></tr>';
+		}).join('');
+
+		return card('Counts',
+			'<table class="table table-sm table-borderless mb-2"><tbody>' + rows + '</tbody></table>' +
+			'<div class="note text-muted">' + esc(counts.consistency || '') + '</div>');
+	}
+
+	function renderFiltersPanel(search) {
+		var filters = search.filters || {};
+
+		return card('Filters',
+			'<div class="note text-muted mb-2">scope: ' + esc(filters.scope) +
+			' &middot; applied together: ' + esc(filters.appliedTogether) + '</div>' +
+			'<pre><code>' + esc(JSON.stringify(filters.clauses || [], null, 2)) + '</code></pre>' +
+			(filters.exclusions && filters.exclusions.length
+				? '<div class="note mt-2">exclusions: ' + esc(filters.exclusions.join(', ')) + '</div>' : '') +
+			'<div class="note text-muted mt-2">' + esc(filters.attrition || '') + '</div>');
+	}
+
+	function renderRankingPanel(search) {
+		var ranking = search.ranking || {};
+		var limits = search.limits || {};
+		var broadening = search.broadening || {};
+
+		var rows = Object.keys(ranking).map(function (key) {
+			return '<tr><td><code>' + esc(key) + '</code></td><td>' + esc(ranking[key]) + '</td></tr>';
+		}).concat(Object.keys(limits).map(function (key) {
+			return '<tr><td><code>' + esc(key) + '</code></td><td>' + esc(limits[key]) + '</td></tr>';
+		})).join('');
+
+		return card('Ranking and limits',
+			'<table class="table table-sm table-borderless mb-2"><tbody>' + rows + '</tbody></table>' +
+			'<div class="note text-muted">broadening ' + esc(broadening.allowed) + ' &mdash; ' + esc(broadening.reason) + '</div>' +
+			'<div class="note text-muted">ordering: ' + esc(search.ordering) + '</div>' +
+			'<div class="note text-muted">facet scope: ' + esc(search.facetScope) + '</div>');
+	}
+
+	function renderPerformancePanel(search) {
+		var performance = search.performance || {};
+		var requests = performance.requests || [];
+		var slowest = Math.max.apply(null, requests.map(function (r) { return r.durationMs || 0; }).concat([1]));
+
+		var rows = requests.map(function (request) {
+			var width = Math.round((request.durationMs || 0) / slowest * 100);
+			return '<tr><td><code>' + esc(request.stage) + '</code></td>' +
+				'<td class="text-right">' + esc((request.durationMs || 0).toFixed(1)) + ' ms</td>' +
+				'<td class="text-right text-muted">' + esc(request.elasticsearchTookMs) + ' ms</td>' +
+				'<td style="width:45%;"><div style="background:#90a4ae; height:9px; border-radius:2px; width:' + width + '%;"></div></td></tr>';
+		}).join('');
+
+		// No total row: parallel stages overlap, so summing these would invent an
+		// elapsed time that never happened.
+		return card('Performance',
+			'<div class="note mb-2"><strong>' + esc((performance.durationMs || 0).toFixed(1)) + ' ms</strong> total, ' +
+			esc(performance.requestCount) + ' requests</div>' +
+			'<table class="table table-sm table-borderless mb-2"><thead><tr><th>Stage</th>' +
+			'<th class="text-right">client</th><th class="text-right">took</th><th></th></tr></thead><tbody>' +
+			rows + '</tbody></table>' +
+			'<div class="note text-muted">' + esc(performance.note || '') + '</div>');
+	}
+
+	function renderTechnicalPanel(search) {
+		if (!search.hydrationQuery) return '';
+
+		return card('Hydration query',
+			'<details><summary class="note text-muted">show</summary>' +
+			'<pre class="mt-1"><code>' + esc(JSON.stringify(search.hydrationQuery, null, 2)) + '</code></pre></details>');
+	}
+
+	function renderExplain(search, level) {
+		$('#explain-panels').html([
+			renderControlsPanel(search),
+			renderStagesPanel(search, level),
+			renderCountsPanel(search),
+			renderFiltersPanel(search),
+			renderRankingPanel(search),
+			renderPerformancePanel(search),
+			level === 'technical' ? renderTechnicalPanel(search) : ''
+		].join(''));
+	}
+
+	function renderResponse(response) {
+		lastResponse = response;
+		$('#error-panel').hide();
+		clearPanels();
+
+		var info = response.info || {};
+		renderOutcome(info);
+		renderWarnings(info.warnings);
+		if (info.search) renderExplain(info.search, $('#explain').val());
+
+		if ($('#ui-raw').is(':checked')) {
+			$('#raw-content').text(JSON.stringify(response, null, 2));
+			$('#raw-panel').show();
+		}
+	}
+
+	function renderFusionChart(records, info) {
+		var scored = records.filter(function (r) { return r.evidence && r.evidence.hasFusion; });
+		if (!scored.length) {
+			$('#fusion-panel').hide();
+			return;
+		}
+
+		var ranking = (info.search && info.search.ranking) || {};
+		var pageMax = 0;
+		records.forEach(function (r) {
+			if (r.evidence) pageMax = Math.max(pageMax, r.evidence.total);
+		});
+
+		// The score a record would earn by ranking first in both retrievers.
+		var ceiling = (ranking.lexicalWeight + ranking.semanticWeight) / (ranking.rankConstant + 1);
+		var useCeiling = $('#ui-scale').val() === 'ceiling' && isFinite(ceiling) && ceiling > 0;
+		var denominator = (useCeiling ? ceiling : pageMax) || 1;
+
+		$('#fusion-scale-note').text(useCeiling
+			? 'scaled to the theoretical maximum ' + ceiling.toFixed(5)
+			: 'scaled to this page maximum ' + pageMax.toFixed(5));
+
+		var allSuggestions = scored.every(function (r) { return r.evidence.kind === 'suggestion'; });
+		var html = allSuggestions
+			? '<div class="boundary mb-2">Every record on this page is a suggestion.</div>' : '';
+
+		var previousKind = null;
+		records.forEach(function (record, index) {
+			if (!record.evidence) return;
+
+			var evidence = record.evidence;
+			if (evidence.kind === 'suggestion' && previousKind === 'primary') {
+				html += '<div class="boundary">Suggestions begin below.</div>';
+			}
+			previousKind = evidence.kind;
+
+			var lexWidth = Math.min(100, evidence.lexicalValue / denominator * 100);
+			var semWidth = Math.min(100 - lexWidth, evidence.semanticValue / denominator * 100);
+
+			html += '<div class="fusion-row" data-object-id="' + esc(record.objectid) + '" title="' +
+				'lexical ' + evidence.lexical + ', semantic ' + evidence.semantic + '">' +
+				'<div class="fusion-rank">' + (index + 1) + '</div>' +
+				'<div class="fusion-label">' + esc(record.title || record.objectnumber) + '</div>' +
+				'<div class="fusion-track">' +
+					'<div class="fusion-lex" style="width:' + lexWidth + '%;"></div>' +
+					'<div class="fusion-sem" style="width:' + semWidth + '%;"></div>' +
+				'</div>' +
+				'<div class="fusion-value">' + evidence.total.toFixed(5) + '</div>' +
+				'</div>';
+		});
+
+		$('#fusion-chart').html(html);
+		$('#fusion-caption').text(((info.search && info.search.limits) || {}).ranking ||
+			'Weighted reciprocal rank fusion. Scores are not confidence probabilities.');
+		$('#fusion-panel').show();
+	}
+
+	function firstArtist(people) {
+		var artist = _.find(people || [], {role: 'Artist'}) || (people || [])[0];
+		return artist ? artist.displayname : null;
+	}
+
+	function buildExcerptGroups(excerpts) {
+		if (!excerpts) return [];
+
+		return Object.keys(excerpts).map(function (field) {
+			var all = [].concat(excerpts[field]);
+			return {
+				field: field,
+				snippets: all.slice(0, 3).map(sanitizeEm),
+				more: all.length > 3 ? all.length - 3 : 0
+			};
+		});
+	}
+
+	/* Client-side Handlebars here has no helpers registered, so every formatted value
+	   has to be computed before the template runs. */
+	function decorate(records) {
+		var previousKind = null;
+
+		var width = IMAGE_SIZES[$('#ui-image').val()] || IMAGE_SIZES.m;
+
+		records.forEach(function (record) {
+			// No placeholder image: a record with no image is a real and common case
+			// here, and it should read as missing rather than as a grey artwork.
+			record.thumb = record.primaryimageurl
+				? record.primaryimageurl + '/full/' + width + ',/0/default.jpg'
+				: null;
+			record.artist = firstArtist(record.people);
+			record.matchedinList = record.matchedin || [];
+
+			var evidence = record.searchevidence;
+			if (!evidence) return;
+
+			var fusion = evidence.fusionContributions || {};
+			var hasFusion = typeof fusion.lexical === 'number' || typeof fusion.semantic === 'number';
+
+			record.evidence = {
+				kind: evidence.kind,
+				kindClass: evidence.kind === 'primary' ? 'badge-success' : 'badge-warning',
+				retrievedBy: evidence.retrievedBy || [],
+				fieldGroups: evidence.fieldGroups || [],
+				ranks: Object.keys(evidence.ranks || {}).map(function (key) {
+					return key + ' #' + evidence.ranks[key];
+				}).join(' · '),
+				hasFusion: hasFusion,
+				lexical: (fusion.lexical || 0).toFixed(5),
+				semantic: (fusion.semantic || 0).toFixed(5),
+				lexicalValue: fusion.lexical || 0,
+				semanticValue: fusion.semantic || 0,
+				total: (fusion.lexical || 0) + (fusion.semantic || 0),
+				excerptGroups: buildExcerptGroups(evidence.excerpts),
+				note: evidence.note
+			};
+
+			record.boundaryBefore = (evidence.kind === 'suggestion' && previousKind === 'primary');
+			previousKind = evidence.kind;
+		});
+
+		return records;
+	}
+
+	function renderResults() {
+		lastRecords = decorate(lastRecords);
+		$('#results')
+			.removeClass('size-s size-m size-l')
+			.addClass('size-' + ($('#ui-image').val() || 'm'))
+			.html(resultTemplate({records: lastRecords}));
+		renderFusionChart(lastRecords, lastResponse ? (lastResponse.info || {}) : {});
+	}
+
+	function comparing() {
+		return $('#ui-compare').is(':checked');
+	}
+
+	/* keyword and search cannot share a request -- sending both is a 400 -- so the
+	   comparison is two requests against the same text at the same page and size.
+	   precision is deliberately NOT mirrored: on keyword it means the legacy discrete
+	   strict/balanced/broad tiers, not the numeric scale, so copying the value across
+	   would compare two different things. match and sort do mean the same thing. */
+	function buildKeywordParams(page) {
+		var params = new URLSearchParams();
+		params.set('keyword', $('#search-text').val().trim());
+
+		if ($('#match').val() !== '') params.set('match', $('#match').val());
+		if ($('#sort').val()) params.set('sort', $('#sort').val());
+		if (!$('#ui-all-fields').is(':checked')) params.set('fields', SLIM_FIELDS);
+
+		params.set('page', page);
+		params.set('size', pageSize);
+		return params;
+	}
+
+	function head(label, badges, detail) {
+		return '<strong>' + label + '</strong> ' + badges +
+			'<span class="text-muted ml-2">' + detail + '</span>';
+	}
+
+	function renderKeyword(response, page) {
+		var info = response.info || {};
+		var records = decorate(response.records || []);
+
+		$('#keyword-head').html(head('keyword',
+			badge(info.resultset, 'badge-secondary'),
+			num(info.totalrecords) + ' matches, ' + num(info.pages) + ' pages &middot; ' + esc(info.responsetime)));
+
+		$('#results-keyword')
+			.removeClass('size-s size-m size-l')
+			.addClass('size-' + ($('#ui-image').val() || 'm'))
+			.html(records.length
+				? resultTemplate({records: records})
+				: '<div class="col-12 note text-muted p-2">No more results at page ' + page + '.</div>');
+
+		renderCompareStrip(info, records);
+	}
+
+	function renderCompareStrip(keywordInfo, keywordRecords) {
+		var searchInfo = (lastResponse && lastResponse.info) || {};
+		var searchIds = lastRecords.map(function (r) { return r.objectid; });
+		var keywordIds = keywordRecords.map(function (r) { return r.objectid; });
+		var shared = _.intersection(searchIds, keywordIds).length;
+
+		var searchTotal = searchInfo.resultset === 'window'
+			? num(searchInfo.windowrecords) + ' in window, ' + num(searchInfo.primarytotal) + ' primary'
+			: num(searchInfo.totalrecords) + ' exhaustive';
+
+		$('#compare-strip .card-body').html(
+			'<div class="mb-1">' +
+				'<span class="chip lex">search</span> ' + esc(searchInfo.execution) + ' &middot; ' +
+					esc(searchInfo.resultset) + ' &middot; ' + searchTotal +
+					' &middot; ' + esc(searchInfo.responsetime) +
+				'<span class="chip sem ml-3">keyword</span> ' + esc(keywordInfo.resultset) + ' &middot; ' +
+					num(keywordInfo.totalrecords) + ' exhaustive &middot; ' + esc(keywordInfo.responsetime) +
+			'</div>' +
+			'<div class="note">On this page: <strong>' + shared + '</strong> shared &middot; <strong>' +
+				(searchIds.length - shared) + '</strong> search only &middot; <strong>' +
+				(keywordIds.length - shared) + '</strong> keyword only</div>' +
+			// The overlap is only over what is on screen, and the two totals are
+			// different contracts. Saying so is the difference between a comparison
+			// and a misleading one.
+			'<div class="note text-muted mt-1">Overlap counts the records on this page of each ranking, not the full result sets. ' +
+				'A cascade window and an exhaustive total are different contracts and are not comparable as totals.</div>'
+		).end().show();
+	}
+
+	function fetchKeyword(page) {
+		$.getJSON('/objects/search/data?' + buildKeywordParams(page).toString())
+			.done(function (response) { renderKeyword(response, page); })
+			.fail(function (jqXHR) {
+				var body = jqXHR.responseJSON;
+				$('#keyword-head').html(head('keyword', badge('HTTP ' + jqXHR.status, 'badge-danger'), ''));
+				$('#results-keyword').html('<div class="col-12 note text-danger p-2">' +
+					esc((body && body.error) || jqXHR.statusText) + '</div>');
+			});
+	}
+
+	function applyCompareLayout() {
+		var on = comparing();
+		$('#compare-wrap').toggleClass('comparing', on);
+		$('#keyword-col').toggle(on);
+		$('#search-head').toggle(on);
+		if (!on) {
+			$('#compare-strip').hide();
+			$('#results-keyword').empty();
+		}
+	}
+
+	function initPaginator(url) {
+		$('#paginator').pagination({
+			dataSource: url,
+			locator: 'records',
+			pageSize: pageSize,
+			alias: {pageNumber: 'page', pageSize: 'size'},
+
+			totalNumberLocator: function (response) {
+				// The one failure that is not a 400: 200 carrying {error}.
+				if (response && response.error && !response.info) {
+					showError(200, response.error, JSON.stringify(response, null, 2));
+					return 0;
+				}
+
+				renderResponse(response);
+				var info = response.info || {};
+
+				if (info.resultset === 'exhaustive' || typeof info.totalrecords === 'number') {
+					return info.totalrecords || 0;
+				}
+
+				// Cascade reports no total. The API rejects from + size > 1000, so the
+				// last reachable page is floor(1000 / size) -- not ceil(window / size).
+				// At size 30 a flat 1000 would offer 34 pages and page 34 is a hard 400.
+				var windowCount = Math.min(info.windowrecords || 0, CASCADE_WINDOW);
+				var reachable = Math.min(windowCount, Math.floor(CASCADE_WINDOW / pageSize) * pageSize);
+
+				$('#reachable-note').text(reachable < windowCount
+					? windowCount.toLocaleString() + ' candidates in the window, ' +
+						reachable.toLocaleString() + ' reachable at ' + pageSize + ' per page'
+					: '');
+
+				return reachable;
+			},
+
+			beforePaging: function () {
+				$('#results').empty();
+				$('#results-keyword').empty();
+				$('#fusion-panel').hide();
+				$('#error-panel').hide();
+				$('#loader').show();
+			},
+
+			callback: function (data, pagination) {
+				lastRecords = data;
+				renderResults();
+				$('#loader').hide();
+
+				if (comparing()) {
+					var info = (lastResponse && lastResponse.info) || {};
+					$('#search-head').html(head('search',
+						badge(info.execution, 'badge-dark') + badge(info.resultset, 'badge-secondary'),
+						num(info.primarytotal) + ' primary &middot; ' + esc(info.responsetime)));
+					fetchKeyword(pagination.pageNumber);
+				}
+			},
+
+			// Top-level, not nested under ajax. On a non-2xx neither totalNumberLocator
+			// nor callback runs, so this owns the whole failure path.
+			formatAjaxError: function (jqXHR, textStatus, errorThrown) {
+				var body = jqXHR.responseJSON;
+				showError(
+					jqXHR.status,
+					(body && body.error) || jqXHR.responseText || (textStatus + ' ' + (errorThrown || '')),
+					jqXHR.responseText
+				);
+			}
+		});
+	}
+
+	function doSearch() {
+		var text = $('#search-text').val().trim();
+
+		if (!allowInvalid()) {
+			if (!text) return showGuard('Enter something to search for.');
+			if (text.length > 1000) return showGuard('search must contain at most 1000 characters.');
+			if (!$('#searchin-all').is(':checked') && !checkedGroups().length) {
+				return showGuard('Select at least one field group, or check "all groups". Selecting only excluded sources is an error.');
+			}
+		}
+		$('#guard').hide();
+
+		var query = buildSearchParams().toString();
+		$('#request-url').text(decodeURIComponent(STAGING_URL + '/object?' + query + '&apikey=YOUR_KEY'));
+		window.history.replaceState(null, '', window.location.pathname + '?' + buildPageUrl());
+
+		initPaginator('/objects/search/data?' + query);
+	}
+
+	function updatePrecisionReadout() {
+		var enabled = $('#precision-enabled').is(':checked');
+		$('#precision').prop('disabled', !enabled);
+		$('#precision-value').text(enabled ? $('#precision').val() : 'not sent');
+	}
+
+	function updateLength() {
+		var length = $('#search-text').val().length;
+		$('#search-length')
+			.text(length + ' / 1000')
+			.toggleClass('text-danger', length > 1000)
+			.toggleClass('text-muted', length <= 1000);
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		resultTemplate = Handlebars.compile($('#result-template').html());
+
+		$('#search-button').on('click', doSearch);
+		$('#search-text').on('keypress', function (e) { if (e.which === 13) doSearch(); });
+		$('#search-text').on('input', updateLength);
+
+		$('#precision-enabled').on('change', function () {
+			updatePrecisionReadout();
+			if ($('#search-text').val().trim()) doSearch();
+		});
+		$('#precision').on('input', updatePrecisionReadout);
+		$('#precision').on('change', function () { if ($('#search-text').val().trim()) doSearch(); });
+
+		$('.preset').on('click', function () {
+			$('#precision-enabled').prop('checked', true);
+			$('#precision').val($(this).data('value'));
+			updatePrecisionReadout();
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#searchin-all').on('change', function () {
+			var all = $(this).is(':checked');
+			$('.searchin-group').prop('disabled', all);
+			if (all) $('.searchin-group').prop('checked', true);
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('.tristate, #sort, #explain, .searchin-group, #ui-all-fields').on('change', function () {
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#ui-size').on('change', function () {
+			pageSize = parseInt($(this).val(), 10) || 20;
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#ui-compare').on('change', function () {
+			applyCompareLayout();
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#ui-image').on('change', function () {
+			if (!lastRecords.length) return;
+			renderResults();
+			window.history.replaceState(null, '', window.location.pathname + '?' + buildPageUrl());
+		});
+
+		$('#ui-scale').on('change', function () {
+			renderFusionChart(lastRecords, lastResponse ? (lastResponse.info || {}) : {});
+		});
+
+		$('#ui-raw').on('change', function () {
+			if (!lastResponse) return;
+			if ($(this).is(':checked')) {
+				$('#raw-content').text(JSON.stringify(lastResponse, null, 2));
+				$('#raw-panel').show();
+			} else {
+				$('#raw-panel').hide();
+			}
+		});
+
+		$('#force-lexical').on('click', function () {
+			$('#semanticmode').val('off');
+			$('#backfill').val('false');
+			$('#nomatch').val('empty');
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#clear-overrides').on('click', function () {
+			TRISTATE.forEach(function (name) { $('#' + name).val(''); });
+			$('#precision-enabled').prop('checked', false);
+			updatePrecisionReadout();
+			if ($('#search-text').val().trim()) doSearch();
+		});
+
+		$('#reset-button').on('click', function () {
+			window.location = window.location.pathname;
+		});
+
+		$('#copy-link-button').on('click', function () {
+			navigator.clipboard.writeText(window.location.href);
+			$(this).text('Copied').delay(900).queue(function (next) {
+				$(this).text('Copy link'); next();
+			});
+		});
+
+		// Hovering a bar highlights its card, and the reverse, so the chart is
+		// readable next to the results rather than as a separate artifact.
+		$('#fusion-chart').on('mouseenter mouseleave', '.fusion-row', function (e) {
+			var id = $(this).data('object-id');
+			$(this).toggleClass('active', e.type === 'mouseenter');
+			$('#results [data-object-id="' + id + '"] .result-card').toggleClass('active', e.type === 'mouseenter');
+		});
+
+		updatePrecisionReadout();
+		updateLength();
+
+		var ready = applyStateFromUrl();
+		applyCompareLayout();
+		if (ready) doSearch();
+	});
+</script>
