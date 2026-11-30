@@ -16,12 +16,14 @@ const API_BASE_URL = 'https://api.harvardartmuseums.org';
 const STAGING_BASE_URL = 'https://staging.api.harvardartmuseums.org';
 
 /* Labels for the signals /object/:id/similar reports: visual, plus the three
-   discovery hook types, so an object can be reached by what it looks like or by any
-   of the three ways its hooks describe it. (`semantic` and `color` are the image
-   endpoint's signals, not these.) The endpoint is free to add more, so read whatever
-   groups come back rather than assuming a fixed set. */
+   discovery hook types. All four are matches on text, not on pixels -- `visual` runs
+   on an AI's description of what the image shows, the other three on the object's
+   hooks -- so an object can be reached by what it depicts or by any of the three ways
+   its hooks describe it. (`semantic` and `color` are the image endpoint's signals, not
+   these; this `visual` is the counterpart of that `semantic`.) The endpoint is free to
+   add more, so read whatever groups come back rather than assuming a fixed set. */
 const SIMILARITY_LABELS = {
-  visual: {label: 'Visual', description: 'Objects that look similar'},
+  visual: {label: 'Visual', description: 'Objects that depict something similar'},
   concrete: {label: 'Concrete', description: 'Objects with a similar thing to see'},
   interpretive: {label: 'Interpretive', description: 'Objects that feel or suggest something similar'},
   mixed: {label: 'Mixed', description: 'Objects whose detail and reading of it are similar'}
