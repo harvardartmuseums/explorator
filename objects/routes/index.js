@@ -432,6 +432,42 @@ function hookBaseline(entries) {
   return classificationBaseline;
 }
 
+/* One window of the A-Z list. There are 216,000 unique interpretive phrases and
+   10MB of text behind this page, so it ships a window at a time rather than the
+   whole array. */
+const HOOK_WINDOW = 200;
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+/* Anything not starting with a plain letter -- two phrases at present -- goes under
+   '#' rather than being dropped, so the offsets still cover the whole array. */
+function hookBucket(text) {
+  let c = String(text).trim().charAt(0).toUpperCase();
+  return c >= 'A' && c <= 'Z' ? c : '#';
+}
+
+/* Where each letter begins in the sorted array. The A-Z bar seeks to an offset
+   instead of the page holding every row, which is the whole reason this list can be
+   browsed at all. Counts come from the same pass. */
+function indexLetters(sorted) {
+  let offsets = {};
+  let counts = {};
+
+  sorted.forEach((text, i) => {
+    let key = hookBucket(text);
+    if (!(key in offsets)) offsets[key] = i;
+    counts[key] = (counts[key] || 0) + 1;
+  });
+
+  return ['#'].concat(ALPHABET)
+    .filter(key => key in offsets)
+    .map(key => ({
+      letter: key,
+      offset: offsets[key],
+      countString: counts[key].toLocaleString()
+    }));
+}
+
 /* The unique phrases of one type, A to Z. Sorting that many strings is not free, so
    the answer is memoised per type on top of the shared index. */
 let hookListCache = {};
@@ -442,17 +478,18 @@ function readHookList(type) {
   hookListCache[type] = (async () => {
     let entries = await readHookIndex();
     let texts = entries.map(e => e.hooks[type]).filter(Boolean);
-    let unique = _.uniq(texts);
 
     // Hooks start in both cases, so an exact sort would split the alphabet in two.
     // One Collator reused as the comparator rather than a localeCompare call per
     // comparison: same ordering, and the sort drops from seconds to a tenth of one.
     let collator = new Intl.Collator('en', {sensitivity: 'base'});
+    let sorted = _.uniq(texts).sort(collator.compare);
 
     return {
       total: texts.length,
-      unique: unique,
-      sorted: unique.sort(collator.compare)
+      unique: sorted.length,
+      sorted: sorted,
+      letters: indexLetters(sorted)
     };
   })();
 
@@ -557,6 +594,10 @@ router.get('/hooks/fan/data', async function(req, res, next) {
 });
 
 /* GET every interpretive hook, A to Z. */
+/* GET the A-Z list.
+
+   The first window is rendered server side so the page is readable before any script
+   runs; everything after it is fetched as the visitor scrolls. */
 router.get('/hooks/interpretive', async function(req, res, next) {
     let list;
 
@@ -566,17 +607,43 @@ router.get('/hooks/interpretive', async function(req, res, next) {
         return res.render('object-hook-list', {
             layout: '../../core/views/layout.hbs',
             title: 'Interpretive Hooks | Object Explorer | Explorator | Harvard Art Museums',
-            error: `Could not read the hooks from the API: ${e.message}`
+            loaderror: `Could not read the hooks from the API: ${e.message}`
         });
     }
 
     res.render('object-hook-list', {
         layout: '../../core/views/layout.hbs',
         title: 'Interpretive Hooks | Object Explorer | Explorator | Harvard Art Museums',
-        texts: list.sorted,
-        uniqueString: list.unique.length.toLocaleString(),
+        rows: list.sorted.slice(0, HOOK_WINDOW),
+        letters: list.letters,
+        windowsize: HOOK_WINDOW,
+        uniquecount: list.unique,
+        uniqueString: list.unique.toLocaleString(),
         totalString: list.total.toLocaleString(),
-        repeats: list.total !== list.unique.length
+        repeats: list.total !== list.unique
+    });
+});
+
+/* One window of the sorted list, by offset. Used both by the scroll and by the A-Z
+   bar, which jumps by seeking to the offset the index recorded for that letter. */
+router.get('/hooks/interpretive/data', async function(req, res, next) {
+    res.set('Cache-Control', 'no-store');
+
+    let list;
+
+    try {
+        list = await readHookList('interpretive');
+    } catch (e) {
+        return res.status(503).json({error: `Could not read the hooks: ${e.message}`});
+    }
+
+    let offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    let limit = Math.min(Math.max(parseInt(req.query.limit, 10) || HOOK_WINDOW, 1), 500);
+
+    res.json({
+        offset: offset,
+        total: list.unique,
+        rows: list.sorted.slice(offset, offset + limit)
     });
 });
 

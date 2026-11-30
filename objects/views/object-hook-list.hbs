@@ -1,5 +1,30 @@
 <style>
 	.hooklist { max-width: 820px; }
+
+	/* The alphabet stays put while the list runs past it: at 216,000 phrases the
+	   bar is the only way back out of the middle of the list. */
+	.alphabet {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: #fff;
+		padding: 8px 0;
+		border-bottom: 1px solid #eceff1;
+		margin-bottom: 10px;
+	}
+	.alphabet button {
+		border: none;
+		background: none;
+		padding: 1px 6px;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: #455a64;
+		cursor: pointer;
+		border-radius: 3px;
+	}
+	.alphabet button:hover { background: #eceff1; color: #3f51b5; }
+	.alphabet button.on { background: #3f51b5; color: #fff; }
+
 	.hooklist ol { padding: 0; margin: 0; list-style: none; }
 	.hooklist li {
 		padding: 5px 0;
@@ -9,6 +34,20 @@
 		color: #263238;
 	}
 	.hooklist .count { font-size: 0.82rem; color: #78909c; }
+
+	/* Reserves the scroll distance the observer needs, so reaching the bottom of a
+	   window always triggers the next one rather than dead-ending. */
+	#sentinel { height: 1px; }
+
+	.status {
+		position: sticky;
+		bottom: 0;
+		background: #fff;
+		border-top: 1px solid #eceff1;
+		padding: 7px 0;
+		font-size: 0.8rem;
+		color: #78909c;
+	}
 </style>
 
 <header class="jumbotron grey lighten-4 mb-0">
@@ -17,16 +56,30 @@
 </header>
 
 <div class="container hooklist p-4">
-	{{#if error}}
-		<div class="alert alert-warning">{{error}}</div>
+	{{#if loaderror}}
+		<div class="alert alert-warning">{{loaderror}}</div>
 	{{else}}
-		<p class="count mb-3">
+		<p class="count mb-2">
 			{{uniqueString}} phrases{{#if repeats}}, deduplicated from {{totalString}}{{/if}}
 		</p>
 
-		<ol>
-			{{#each texts}}<li>{{this}}</li>{{/each}}
+		<div class="alphabet">
+			{{#each letters}}
+				<button type="button" data-offset="{{offset}}" title="{{countString}} phrases">{{letter}}</button>
+			{{/each}}
+		</div>
+
+		<ol id="rows">
+			{{#each rows}}<li>{{this}}</li>{{/each}}
 		</ol>
+
+		<div id="sentinel"></div>
+
+		<div class="status">
+			<span id="shown"></span>
+			<span id="loading" style="display:none;">&middot; loading&hellip;</span>
+			<span id="failed" class="text-danger" style="display:none;"></span>
+		</div>
 	{{/if}}
 </div>
 
@@ -35,3 +88,118 @@
 		Made with the <a href="https://hvrd.art/api">Harvard Art Museums API</a>
 	</div>
 </footer>
+
+{{#unless loaderror}}
+{{!-- Context keys here avoid the names handlebars-helpers registers on the shared
+      hbs singleton (error, unique, sort, length...). A bare {{error}} resolves to
+      the helper, not to the value, and renders as nothing. --}}
+<script>
+	var WINDOW_SIZE = {{windowsize}};
+	var TOTAL = {{uniquecount}};
+
+	// The server already rendered the first window, so the run starts behind it.
+	var runStart = 0;
+	var nextOffset = {{rows.length}};
+	var loading = false;
+	var exhausted = nextOffset >= TOTAL;
+
+	var rows, shown, spinner, failed, observer;
+
+	function renderShown() {
+		shown.textContent = exhausted && runStart === 0
+			? TOTAL.toLocaleString() + ' phrases'
+			: (runStart + 1).toLocaleString() + '–' + nextOffset.toLocaleString() +
+			  ' of ' + TOTAL.toLocaleString();
+	}
+
+	function append(texts) {
+		// One fragment rather than 200 reflows, and textContent rather than innerHTML:
+		// these are phrases from the API, not markup.
+		var fragment = document.createDocumentFragment();
+
+		texts.forEach(function (text) {
+			var li = document.createElement('li');
+			li.textContent = text;
+			fragment.appendChild(li);
+		});
+
+		rows.appendChild(fragment);
+	}
+
+	/* The observer only fires when the sentinel crosses the edge, so after a jump --
+	   or any window too short to push it back out of view -- it would sit visible and
+	   never fire again. Top it up until the sentinel is below the fold. */
+	function sentinelInView() {
+		var box = document.getElementById('sentinel').getBoundingClientRect();
+		return box.top < window.innerHeight + 600;
+	}
+
+	function loadMore() {
+		if (loading || exhausted) return;
+		loading = true;
+		spinner.style.display = '';
+		failed.style.display = 'none';
+
+		fetch('/objects/hooks/interpretive/data?offset=' + nextOffset + '&limit=' + WINDOW_SIZE)
+			.then(function (response) {
+				if (!response.ok) throw new Error('The server answered ' + response.status + '.');
+				return response.json();
+			})
+			.then(function (body) {
+				var texts = body.rows || [];
+				append(texts);
+				nextOffset += texts.length;
+				if (!texts.length || nextOffset >= TOTAL) exhausted = true;
+				renderShown();
+			})
+			.catch(function (e) {
+				// Stop rather than retry in a loop against a server that is already failing.
+				exhausted = true;
+				failed.textContent = '· ' + e.message;
+				failed.style.display = '';
+			})
+			.finally(function () {
+				loading = false;
+				spinner.style.display = 'none';
+				if (!exhausted && sentinelInView()) loadMore();
+			});
+	}
+
+	function jumpTo(offset) {
+		rows.innerHTML = '';
+		runStart = offset;
+		nextOffset = offset;
+		exhausted = false;
+		renderShown();
+		loadMore();
+		document.querySelector('.alphabet').scrollIntoView({block: 'start'});
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		rows = document.getElementById('rows');
+		shown = document.getElementById('shown');
+		spinner = document.getElementById('loading');
+		failed = document.getElementById('failed');
+
+		renderShown();
+
+		document.querySelectorAll('.alphabet button').forEach(function (button) {
+			button.addEventListener('click', function () {
+				document.querySelectorAll('.alphabet button').forEach(function (b) {
+					b.classList.remove('on');
+				});
+				button.classList.add('on');
+				jumpTo(parseInt(button.dataset.offset, 10));
+			});
+		});
+
+		// rootMargin so the next window is already in flight before the last row
+		// reaches the viewport, and the list reads as continuous.
+		observer = new IntersectionObserver(function (entries) {
+			if (entries[0].isIntersecting) loadMore();
+		}, {rootMargin: '600px'});
+
+		observer.observe(document.getElementById('sentinel'));
+	});
+</script>
+{{/unless}}
